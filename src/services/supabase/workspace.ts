@@ -13,27 +13,53 @@ type MembershipRow = {
   organizations: { id: string; name: string; slug: string } | null;
 };
 
+type NotificationRow = NotificationItem & {
+  organization_id: string;
+};
+
 /**
- * Memoized per-request via React cache() so layout + page server components share a single
- * Supabase auth + membership + profile + notifications lookup instead of executing twice.
+ * Memoized per-request via React cache().
+ * Uses local JWT claim verification (getClaims) before falling back to getUser(),
+ * and fetches memberships + profile + notifications in a single parallel round-trip
+ * instead of 3 sequential HTTP calls.
  */
 export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
 
-  const [membershipsRes, profileRes] = await Promise.all([
+  let userId: string | undefined;
+  let userEmail: string | undefined;
+
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const claims = claimsData?.claims as { sub?: string; email?: string } | undefined;
+  if (claims?.sub) {
+    userId = claims.sub;
+    userEmail = claims.email;
+  } else {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    userId = user?.id;
+    userEmail = user?.email;
+  }
+
+  if (!userId) redirect("/login");
+
+  const [membershipsRes, profileRes, notifRes] = await Promise.all([
     supabase
       .from("memberships")
       .select("organization_id, role, organizations(id, name, slug)")
-      .eq("user_id", user.id),
+      .eq("user_id", userId),
     supabase
       .from("profiles")
       .select("full_name")
-      .eq("id", user.id)
+      .eq("id", userId)
       .maybeSingle(),
+    supabase
+      .from("notifications")
+      .select("id, organization_id, title, body, read_at, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(12),
   ]);
 
   if (
@@ -56,28 +82,32 @@ export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => 
       role: r.role ?? "member",
     }));
 
-  const notifRes = await supabase
-    .from("notifications")
-    .select("id, title, body, read_at, created_at")
-    .eq("organization_id", primary.organization_id)
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(12);
+  const notifications: NotificationItem[] = (
+    (notifRes.data ?? []) as unknown as NotificationRow[]
+  )
+    .filter((n) => n.organization_id === primary.organization_id)
+    .map(({ id, title, body, read_at, created_at }) => ({
+      id,
+      title,
+      body,
+      read_at,
+      created_at,
+    }));
 
   return {
     user: {
-      id: user.id,
-      email: user.email,
+      id: userId,
+      email: userEmail,
       fullName:
         (profileRes.data as { full_name?: string | null } | null)?.full_name ??
-        user.email?.split("@")[0] ??
+        userEmail?.split("@")[0] ??
         "TRUVO User",
     },
     organizationId: primary.organization_id,
     organizationName: primary.organizations?.name ?? "TRUVO Workspace",
     role: primary.role ?? "member",
     workspaces,
-    notifications: (notifRes.data ?? []) as NotificationItem[],
+    notifications,
   };
 });
 

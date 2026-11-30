@@ -24,25 +24,30 @@ export async function getProjectsPageData(
         .from("projects")
         .select("*")
         .eq("organization_id", ctx.organizationId)
-        .order("created_at", { ascending: false }),
+        .order("created_at", { ascending: false })
+        .limit(200),
       supabase
         .from("clients")
         .select("id, name")
         .eq("organization_id", ctx.organizationId)
-        .order("name"),
+        .order("name")
+        .limit(200),
       supabase
         .from("departments")
         .select("id, name")
         .eq("organization_id", ctx.organizationId)
-        .order("name"),
+        .order("name")
+        .limit(100),
       supabase
         .from("memberships")
         .select("user_id, role, profiles(full_name)")
-        .eq("organization_id", ctx.organizationId),
+        .eq("organization_id", ctx.organizationId)
+        .limit(200),
       supabase
         .from("project_templates")
         .select("id, name, default_tasks")
-        .eq("organization_id", ctx.organizationId),
+        .eq("organization_id", ctx.organizationId)
+        .limit(50),
     ]);
 
   const members = ((membersRes.data ?? []) as unknown as MemberJoin[])
@@ -67,16 +72,8 @@ export async function getProjectDetailData(
 ): Promise<ProjectDetailData | null> {
   const supabase = await createClient();
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("*, clients(name)")
-    .eq("id", projectId)
-    .eq("organization_id", ctx.organizationId)
-    .maybeSingle();
-
-  if (!project) return null;
-
   const [
+    projectRes,
     tasksRes,
     milestonesRes,
     filesRes,
@@ -87,37 +84,52 @@ export async function getProjectDetailData(
     expensesRes,
   ] = await Promise.all([
     supabase
+      .from("projects")
+      .select("*, clients(name)")
+      .eq("id", projectId)
+      .eq("organization_id", ctx.organizationId)
+      .maybeSingle(),
+    supabase
       .from("tasks")
       .select("id, title, status, priority, due_date, estimated_hours")
       .eq("project_id", projectId)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(200),
     supabase
       .from("milestones")
       .select("id, title, due_date, status")
       .eq("project_id", projectId)
-      .order("due_date"),
+      .order("due_date")
+      .limit(100),
     supabase
       .from("project_files")
       .select("id, file_name, mime_type")
       .eq("project_id", projectId)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(100),
     supabase
       .from("comments")
       .select("id, body, created_at, profiles(full_name)")
       .eq("entity_type", "project")
       .eq("entity_id", projectId)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(100),
     supabase
       .from("project_members")
       .select("id, project_role, profiles(full_name, job_title)")
-      .eq("project_id", projectId),
+      .eq("project_id", projectId)
+      .limit(100),
     supabase
       .from("memberships")
       .select("user_id, role, profiles(full_name)")
-      .eq("organization_id", ctx.organizationId),
-    supabase.from("invoices").select("amount").eq("project_id", projectId),
-    supabase.from("expenses").select("amount").eq("project_id", projectId),
+      .eq("organization_id", ctx.organizationId)
+      .limit(200),
+    supabase.from("invoices").select("amount").eq("project_id", projectId).limit(200),
+    supabase.from("expenses").select("amount").eq("project_id", projectId).limit(200),
   ]);
+
+  const project = projectRes.data;
+  if (!project) return null;
 
   type CommentJoin = {
     id: string;

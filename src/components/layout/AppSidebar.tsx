@@ -1,13 +1,99 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import * as Icons from "lucide-react";
-import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  BookOpen,
+  Bot,
+  Building2,
+  CalendarDays,
+  CalendarRange,
+  ChartNoAxesCombined,
+  Circle,
+  ClipboardCheck,
+  Clock,
+  FileText,
+  FolderKanban,
+  FolderOpen,
+  Gauge,
+  History,
+  Inbox,
+  Layers,
+  LayoutDashboard,
+  ListChecks,
+  Megaphone,
+  Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plug,
+  Receipt,
+  Repeat,
+  Settings2,
+  ShieldCheck,
+  Timer,
+  UserCircle,
+  UserCog,
+  Users,
+  UsersRound,
+  Wallet,
+  Workflow,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { navGroups } from "@/config/navigation";
 import { TruvoLogo } from "@/components/brand/truvo-logo";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { cn } from "@/utils/cn";
 import type { WorkspaceOrg } from "@/types";
+
+const SIDEBAR_ICONS: Record<string, LucideIcon> = {
+  LayoutDashboard,
+  Inbox,
+  FolderKanban,
+  ListChecks,
+  Users,
+  Megaphone,
+  CalendarDays,
+  Palette,
+  CalendarRange,
+  ClipboardCheck,
+  Layers,
+  FolderOpen,
+  Clock,
+  Timer,
+  UsersRound,
+  Building2,
+  Gauge,
+  Wallet,
+  FileText,
+  Receipt,
+  Repeat,
+  ChartNoAxesCombined,
+  Bot,
+  Workflow,
+  BookOpen,
+  UserCircle,
+  UserCog,
+  ShieldCheck,
+  Settings2,
+  Plug,
+  History,
+};
+
+/**
+ * Only prefetch the 7 highest-traffic routes automatically so the sidebar never triggers
+ * a 31-request prefetch storm. Secondary links prefetch on hover/focus instead.
+ */
+const PRIORITY_PREFETCH_ROUTES = new Set([
+  "/dashboard",
+  "/projects",
+  "/tasks",
+  "/attendance",
+  "/work-logs",
+  "/reports",
+  "/settings",
+]);
 
 export function AppSidebar({
   pathname,
@@ -28,6 +114,13 @@ export function AppSidebar({
   onToggleCollapse?: () => void;
   onCloseMobile?: () => void;
 }) {
+  const router = useRouter();
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
+
   const groups =
     role === "client"
       ? [
@@ -44,6 +137,7 @@ export function AppSidebar({
       <div className="flex h-20 items-center justify-between gap-2 border-b border-white/[0.08] px-4">
         <Link
           href={role === "client" ? "/portal" : "/dashboard"}
+          prefetch={true}
           className="apple-press flex flex-1 items-center overflow-visible"
         >
           <TruvoLogo
@@ -94,18 +188,26 @@ export function AppSidebar({
             )}
             <div className="space-y-1">
               {group.items.map((item) => {
-                const iconMap = Icons as unknown as Record<
-                  string,
-                  React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
-                >;
-                const Icon = iconMap[item.icon] ?? Icons.Circle;
-                const active =
-                  pathname === item.href ||
-                  pathname.startsWith(item.href + "/");
+                const Icon = SIDEBAR_ICONS[item.icon] ?? Circle;
+                const isCurrent =
+                  pathname === item.href || pathname.startsWith(item.href + "/");
+                const active = pendingHref ? pendingHref === item.href : isCurrent;
+                const shouldPrefetch = PRIORITY_PREFETCH_ROUTES.has(item.href);
+
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={shouldPrefetch}
+                    onMouseEnter={() => {
+                      if (!shouldPrefetch) router.prefetch(item.href);
+                    }}
+                    onFocus={() => {
+                      if (!shouldPrefetch) router.prefetch(item.href);
+                    }}
+                    onClick={() => {
+                      if (!isCurrent) setPendingHref(item.href);
+                    }}
                     title={collapsed && !isMobile ? item.label : undefined}
                     className={cn(
                       "apple-press relative flex h-9 items-center gap-2.5 rounded-[8px] px-3 text-[14px] transition-colors",
