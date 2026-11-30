@@ -44,23 +44,49 @@ export function UserManagementTable({
   actorId,
   actorRole,
   organizationName,
-  onChangeRole,
 }: {
   initialMembers: ManagedUserRow[];
   initialDeletedUsers: DeletedUserAuditRow[];
   actorId: string;
   actorRole: string;
   organizationName: string;
-  onChangeRole: (formData: FormData) => Promise<void>;
 }) {
   const [members, setMembers] = useState<ManagedUserRow[]>(initialMembers);
   const [deletedUsers, setDeletedUsers] = useState<DeletedUserAuditRow[]>(initialDeletedUsers);
   const [view, setView] = useState<"active" | "deleted">("active");
   const [search, setSearch] = useState("");
+  const [draftRoles, setDraftRoles] = useState<Record<string, string>>({});
+  const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ManagedUserRow | null>(null);
   const [confirmEmail, setConfirmEmail] = useState("");
   const [reason, setReason] = useState("");
   const [deleting, setDeleting] = useState(false);
+
+  async function handleRoleUpdate(member: ManagedUserRow) {
+    const nextRole = draftRoles[member.userId] ?? member.role;
+    if (nextRole === member.role) return;
+    setUpdatingRoleId(member.userId);
+    try {
+      const res = await fetch(`/api/v1/users/${encodeURIComponent(member.userId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: nextRole }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? "Could not update user role.");
+        return;
+      }
+      setMembers((prev) =>
+        prev.map((m) => (m.userId === member.userId ? { ...m, role: nextRole } : m))
+      );
+      toast.success("Role updated.");
+    } catch {
+      toast.error("Network error updating role.");
+    } finally {
+      setUpdatingRoleId(null);
+    }
+  }
 
   const isAdmin = ["owner", "admin"].includes(actorRole);
   const activeOwnerCount = useMemo(
@@ -244,12 +270,14 @@ export function UserManagementTable({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {isAdmin && m.userId !== actorId ? (
-                        <form action={onChangeRole} className="flex items-center gap-2">
-                          <input type="hidden" name="membership_id" value={m.membershipId} />
+                      {isAdmin && m.userId !== actorId && (m.role !== "owner" || actorRole === "owner") ? (
+                        <div className="flex items-center gap-2">
                           <select
                             name="role"
-                            defaultValue={m.role}
+                            value={draftRoles[m.userId] ?? m.role}
+                            onChange={(e) =>
+                              setDraftRoles((prev) => ({ ...prev, [m.userId]: e.target.value }))
+                            }
                             aria-label={`Role for ${m.fullName}`}
                             className="rounded-xl border border-line bg-surface-muted px-3 py-1.5 text-xs font-bold capitalize text-ink"
                           >
@@ -264,13 +292,15 @@ export function UserManagementTable({
                           <ParticleButton
                             size="sm"
                             variant="outline"
-                            type="submit"
+                            type="button"
+                            disabled={updatingRoleId === m.userId}
+                            onClick={() => handleRoleUpdate(m)}
                             pendingLabel="Updating..."
                             successLabel="Updated"
                           >
                             Update
                           </ParticleButton>
-                        </form>
+                        </div>
                       ) : (
                         <StatusPill value={m.role} />
                       )}

@@ -5,7 +5,6 @@ import { getWorkspaceContext, requireInternalAccess } from "@/services/supabase/
 import { PageHeading } from "@/components/page-heading";
 import { Card, StatusPill } from "@/components/ui";
 import { InviteMemberForm } from "@/components/invite-member-form";
-import { updateMemberRole } from "@/lib/actions";
 import {
   UserManagementTable,
   type DeletedUserAuditRow,
@@ -113,18 +112,11 @@ export default async function UsersPage() {
     reason: typeof row.metadata?.reason === "string" ? row.metadata.reason : null,
   }));
 
-  async function changeRole(formData: FormData) {
-    "use server";
-    const membershipId = String(formData.get("membership_id") ?? "");
-    const role = String(formData.get("role") ?? "");
-    await updateMemberRole(membershipId, role);
-  }
-
   return (
     <div className="space-y-6">
       <PageHeading
         title="User Management"
-        description="Manage workspace members, client portal invitations, assigned access roles, and safe user removal."
+        description="Manage workspace members, client portal invitations, assigned access roles, and permanent user removal."
       />
 
       {isAdmin && (
@@ -137,7 +129,6 @@ export default async function UsersPage() {
         actorId={ctx.user.id}
         actorRole={ctx.role}
         organizationName={ctx.organizationName}
-        onChangeRole={changeRole}
       />
 
       {isAdmin && (

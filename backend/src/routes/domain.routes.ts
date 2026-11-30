@@ -112,24 +112,34 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
       }
 
       await executeStatement(
+        `UPDATE projects SET lead_id = NULL WHERE organization_id = :organizationId AND lead_id = :targetUserId`,
+        { organizationId: actor.organizationId, targetUserId }
+      );
+      await executeStatement(
+        `UPDATE tasks SET assignee_id = NULL WHERE organization_id = :organizationId AND assignee_id = :targetUserId`,
+        { organizationId: actor.organizationId, targetUserId }
+      );
+      await executeStatement(
+        `DELETE FROM task_assignments WHERE organization_id = :organizationId AND assigned_user_id = :targetUserId`,
+        { organizationId: actor.organizationId, targetUserId }
+      );
+      await executeStatement(
+        `DELETE FROM notifications WHERE organization_id = :organizationId AND user_id = :targetUserId`,
+        { organizationId: actor.organizationId, targetUserId }
+      );
+      await executeStatement(
         `DELETE FROM memberships WHERE organization_id = :organizationId AND user_id = :targetUserId`,
         { organizationId: actor.organizationId, targetUserId }
       );
       await executeStatement(
-        `UPDATE user_sessions SET revoked_at = SYSTIMESTAMP WHERE user_id = :targetUserId AND revoked_at IS NULL`,
+        `DELETE FROM user_sessions WHERE user_id = :targetUserId`,
         { targetUserId }
       );
       await executeStatement(
-        `UPDATE auth_users SET is_active = 0, updated_at = SYSTIMESTAMP
+        `DELETE FROM auth_users
           WHERE id = :targetUserId
             AND NOT EXISTS (SELECT 1 FROM memberships WHERE user_id = :targetUserId)`,
         { targetUserId }
-      );
-      await executeStatement(
-        `UPDATE profiles SET deleted_at = SYSTIMESTAMP, deleted_by = :actorId, updated_at = SYSTIMESTAMP
-          WHERE id = :targetUserId
-            AND NOT EXISTS (SELECT 1 FROM memberships WHERE user_id = :targetUserId)`,
-        { actorId: actor.userId, targetUserId }
       );
       await executeStatement(
         `INSERT INTO activity_logs (id, organization_id, actor_id, action, entity_type, entity_id, metadata)
