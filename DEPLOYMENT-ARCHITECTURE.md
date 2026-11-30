@@ -24,7 +24,7 @@ Vercel serves the Next.js interface. Browser business requests reach an HTTPS AP
 
 ## External prerequisites and cutover gate
 
-The repository has no Oracle VM, Autonomous Database connection, Object Storage namespace/bucket, domain, Vercel project, or associated credentials recorded. Those resources and DNS access must be supplied through their consoles or secret stores. Do not commit wallets or secrets. Do not modify production data or claim an Oracle deployment until a backup, isolated migration rehearsal and explicit cutover approval are complete.
+The user supplied OCI tenancy `leorathu` and region `ap-singapore-1`. The repository still has no Oracle VM, Autonomous Database connection, Object Storage namespace/bucket, domain, Vercel project, or associated credentials recorded. The Oracle console could not be accessed from this environment, and no local OCI CLI configuration exists. Those resources and DNS access must be supplied through their consoles or secret stores. Do not commit wallets or secrets. Do not modify production data or claim an Oracle deployment until a backup, isolated migration rehearsal and explicit cutover approval are complete.
 
 ## Verified provider constraints
 
@@ -33,3 +33,7 @@ Oracle's current Always Free documentation lists 2 Ampere A1 OCPUs and 12 GB RAM
 ## Current preparation status
 
 The existing frontend compiles locally. `.github/workflows/frontend-ci.yml` runs type checks, lint and production build with placeholder public Supabase values; it does not deploy. Oracle service integration and cutover remain pending on provisioned resources and a tested data migration.
+
+## Access status
+
+The GitHub frontend CI run for commit `b9c6e84` passed. OCI provisioning and Vercel project connection are unverified. The linked Oracle page identifies a sign-in destination, not provisioned resources. Set up an OCI CLI profile locally using Oracle's official `oci setup config` procedure, or provide an accessible authenticated console session. Keep the private key and database wallet outside the repository.
