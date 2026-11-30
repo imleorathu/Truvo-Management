@@ -9,10 +9,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.resolve(__dirname, "../../infrastructure/oracle/migrations");
 
 function splitOracleStatements(sql: string): string[] {
-  return sql
+  const withoutComments = sql
+    .split(/\r?\n/)
+    .filter((line) => !line.trim().startsWith("--"))
+    .join("\n");
+
+  return withoutComments
     .split(/;\s*(?:\r?\n|$)/)
     .map((stmt) => stmt.trim())
-    .filter((stmt) => stmt.length > 0 && !stmt.startsWith("--"));
+    .filter((stmt) => stmt.length > 0);
 }
 
 async function runMigrations() {
