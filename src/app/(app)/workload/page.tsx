@@ -1,0 +1,112 @@
+import { createClient } from "@/lib/supabase/server";
+import { getWorkspaceContext } from "@/lib/workspace";
+import { PageHeading } from "@/components/page-heading";
+import { Card, StatusPill, cn } from "@/components/ui";
+
+export default async function WorkloadPage() {
+  const ctx = await getWorkspaceContext();
+  const supabase = await createClient();
+
+  const [membersRes, tasksRes, timeRes] = await Promise.all([
+    supabase
+      .from("memberships")
+      .select("user_id, role, profiles(full_name, job_title, availability_status, weekly_capacity_hours)")
+      .eq("organization_id", ctx.organizationId),
+    supabase
+      .from("tasks")
+      .select("id, title, status, priority, assignee_id, estimated_hours, due_date")
+      .eq("organization_id", ctx.organizationId),
+    supabase
+      .from("time_entries")
+      .select("user_id, duration_minutes")
+      .eq("organization_id", ctx.organizationId),
+  ]);
+
+  type MemberJoin = {
+    user_id: string;
+    role: string;
+    profiles: {
+      full_name: string | null;
+      job_title: string | null;
+      availability_status: string | null;
+      weekly_capacity_hours: number | null;
+    } | null;
+  };
+
+  const rows = ((membersRes.data ?? []) as unknown as MemberJoin[])
+    .filter((m) => m.role !== "client")
+    .map((m) => {
+      const openTasks = (tasksRes.data ?? []).filter(
+        (t) => t.assignee_id === m.user_id && t.status !== "completed"
+      );
+      const completedTasks = (tasksRes.data ?? []).filter(
+        (t) => t.assignee_id === m.user_id && t.status === "completed"
+      );
+      const estHours = openTasks.reduce((acc, t) => acc + Number(t.estimated_hours ?? 2), 0);
+      const loggedHours =
+        (timeRes.data ?? [])
+          .filter((e) => e.user_id === m.user_id)
+          .reduce((acc, e) => acc + Number(e.duration_minutes ?? 0), 0) / 60;
+      const capacity = Number(m.profiles?.weekly_capacity_hours ?? 40);
+      const utilization = Math.min(120, Math.round((estHours / Math.max(1, capacity)) * 100));
+      return {
+        id: m.user_id,
+        name: m.profiles?.full_name ?? "Team Member",
+        title: m.profiles?.job_title ?? m.role.replaceAll("_", " "),
+        availability: m.profiles?.availability_status ?? "available",
+        openCount: openTasks.length,
+        doneCount: completedTasks.length,
+        estHours: Math.round(estHours * 10) / 10,
+        loggedHours: Math.round(loggedHours * 10) / 10,
+        capacity,
+        utilization,
+      };
+    });
+
+  return (
+    <div className="space-y-6">
+      <PageHeading
+        title="Team Workload & Capacity"
+        description="Monitor assigned task load, estimated hours vs weekly capacity, and prevent bottlenecks."
+      />
+
+      <div className="grid gap-4">
+        {rows.map((r) => (
+          <Card key={r.id} className="p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-ink">{r.name}</span>
+                  <StatusPill value={r.availability} />
+                  {r.utilization > 90 && <StatusPill value="high" />}
+                </div>
+                <div className="mt-0.5 text-xs text-muted">{r.title}</div>
+              </div>
+              <div className="flex flex-wrap gap-5 text-xs">
+                <div><span className="text-muted">Open Tasks:</span> <b className="text-ink">{r.openCount}</b></div>
+                <div><span className="text-muted">Completed:</span> <b className="text-ink">{r.doneCount}</b></div>
+                <div><span className="text-muted">Allocated:</span> <b className="text-ink">{r.estHours}h / {r.capacity}h</b></div>
+                <div><span className="text-muted">Logged:</span> <b className="text-ink">{r.loggedHours}h</b></div>
+              </div>
+            </div>
+            <div className="mt-4">
+              <div className="mb-1 flex justify-between text-[11px] font-bold">
+                <span className="text-muted">Capacity Utilization</span>
+                <span className={r.utilization > 90 ? "text-brand" : "text-ink"}>{r.utilization}%</span>
+              </div>
+              <div className="h-2.5 overflow-hidden rounded-full bg-surface-muted">
+                <div
+                  className={cn(
+                    "h-full rounded-full transition-colors",
+                    r.utilization > 85 ? "bg-brand" : "bg-[#080808] dark:bg-[#F4F4F2]"
+                  )}
+                  style={{ width: `${Math.min(100, Math.max(3, r.utilization))}%` }}
+                />
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}

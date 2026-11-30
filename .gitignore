@@ -1,0 +1,15 @@
+node_modules
+.next
+.open-next
+.wrangler
+.env
+.env.local
+.env.production
+.env.docker
+.env.*.local
+.dev.vars
+.DS_Store
+*.log
+.bug-hunter/
+.agents/
+*.tsbuildinfo

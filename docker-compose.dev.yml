@@ -1,0 +1,42 @@
+name: truvo-workspace-dev
+
+services:
+  truvo-app-dev:
+    container_name: truvo-app-dev
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    env_file:
+      - path: .env.local
+        required: false
+      - path: .env.docker
+        required: false
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      WATCHPACK_POLLING: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - truvo_dev_node_modules:/app/node_modules
+      - truvo_dev_next_cache:/app/.next
+    restart: unless-stopped
+    init: true
+    healthcheck:
+      test: ["CMD", "node", "/app/docker/scripts/healthcheck.js"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  truvo_dev_node_modules:
+  truvo_dev_next_cache:

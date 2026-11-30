@@ -1,0 +1,251 @@
+import { subDays, format } from "date-fns";
+import { createClient } from "@/services/supabase/server";
+import { getLocalWorkDate } from "@/utils";
+import type { WorkspaceContext } from "@/types";
+import type {
+  DashboardActivityRow,
+  DashboardApprovalRow,
+  DashboardAttendanceRow,
+  DashboardClientRow,
+  DashboardDepartmentRow,
+  DashboardLeaveRow,
+  DashboardMemberRow,
+  DashboardMilestoneRow,
+  DashboardPayload,
+  DashboardProjectRow,
+  DashboardRoleTier,
+  DashboardTaskRow,
+  DashboardWorkLogRow,
+} from "../types/dashboard.types";
+
+type MemberJoin = {
+  user_id: string;
+  role: string;
+  profiles: {
+    full_name: string | null;
+    department_id: string | null;
+    weekly_capacity_hours: number | null;
+    availability_status: string | null;
+  } | null;
+};
+
+type ActivityJoin = {
+  id: string;
+  actor_id: string | null;
+  action: string;
+  entity_type: string | null;
+  entity_id: string | null;
+  summary: string | null;
+  created_at: string;
+  profiles: { full_name: string | null } | null;
+};
+
+export function resolveRoleTier(role: string): DashboardRoleTier {
+  if (["owner", "admin", "finance_manager"].includes(role)) {
+    return "owner_admin";
+  }
+  if (["project_manager", "department_manager", "account_manager"].includes(role)) {
+    return "project_manager";
+  }
+  return "team_member";
+}
+
+export async function getDashboardData(
+  ctx: WorkspaceContext
+): Promise<DashboardPayload> {
+  const supabase = await createClient();
+  const todayIso = getLocalWorkDate();
+  const sixtyDaysAgoIso = format(subDays(new Date(), 62), "yyyy-MM-dd");
+  const roleTier = resolveRoleTier(ctx.role);
+  const isMemberOnly = roleTier === "team_member";
+
+  const [
+    projectsRes,
+    tasksRes,
+    clientsRes,
+    departmentsRes,
+    approvalsRes,
+    membersRes,
+    attendanceRes,
+    leavesRes,
+    workLogsRes,
+    milestonesRes,
+    activitiesRes,
+  ] = await Promise.all([
+    supabase
+      .from("projects")
+      .select(
+        "id, title, status, priority, client_id, manager_id, department_id, start_date, due_date, created_at"
+      )
+      .eq("organization_id", ctx.organizationId)
+      .eq("archived", false)
+      .order("created_at", { ascending: false })
+      .limit(200),
+    supabase
+      .from("tasks")
+      .select(
+        "id, project_id, title, status, priority, assignee_id, reviewer_id, due_date, estimated_hours, created_at, updated_at"
+      )
+      .eq("organization_id", ctx.organizationId)
+      .order("created_at", { ascending: false })
+      .limit(500),
+    supabase
+      .from("clients")
+      .select("id, name, status")
+      .eq("organization_id", ctx.organizationId)
+      .limit(200),
+    supabase
+      .from("departments")
+      .select("id, name")
+      .eq("organization_id", ctx.organizationId)
+      .limit(100),
+    supabase
+      .from("creative_approvals")
+      .select("id, title, project_id, status, created_at")
+      .eq("organization_id", ctx.organizationId)
+      .order("created_at", { ascending: false })
+      .limit(100),
+    supabase
+      .from("memberships")
+      .select(
+        "user_id, role, profiles(full_name, department_id, weekly_capacity_hours, availability_status)"
+      )
+      .eq("organization_id", ctx.organizationId),
+    (() => {
+      const q = supabase
+        .from("attendance_records")
+        .select(
+          "id, user_id, work_date, clock_in_at, clock_out_at, worked_minutes, status, is_late, approval_status"
+        )
+        .eq("organization_id", ctx.organizationId)
+        .gte("work_date", sixtyDaysAgoIso)
+        .order("work_date", { ascending: false })
+        .limit(600);
+      return isMemberOnly ? q.eq("user_id", ctx.user.id) : q;
+    })(),
+    (() => {
+      const q = supabase
+        .from("leave_requests")
+        .select("id, user_id, start_date, end_date, status")
+        .eq("organization_id", ctx.organizationId)
+        .eq("status", "approved")
+        .gte("end_date", sixtyDaysAgoIso)
+        .limit(200);
+      return isMemberOnly ? q.eq("user_id", ctx.user.id) : q;
+    })(),
+    (() => {
+      const q = supabase
+        .from("time_entries")
+        .select(
+          "id, user_id, project_id, task_id, description, duration_minutes, billable, work_date, approval_status"
+        )
+        .eq("organization_id", ctx.organizationId)
+        .gte("work_date", sixtyDaysAgoIso)
+        .order("work_date", { ascending: false })
+        .limit(500);
+      return isMemberOnly ? q.eq("user_id", ctx.user.id) : q;
+    })(),
+    supabase
+      .from("milestones")
+      .select("id, project_id, title, due_date, status")
+      .eq("organization_id", ctx.organizationId)
+      .limit(300),
+    supabase
+      .from("activity_logs")
+      .select("id, actor_id, action, entity_type, entity_id, summary, created_at, profiles(full_name)")
+      .eq("organization_id", ctx.organizationId)
+      .order("created_at", { ascending: false })
+      .limit(25),
+  ]);
+
+  const departments = (departmentsRes.data ?? []) as DashboardDepartmentRow[];
+  const deptMap = Object.fromEntries(departments.map((d) => [d.id, d.name]));
+
+  const allMembers: DashboardMemberRow[] = (
+    (membersRes.data ?? []) as unknown as MemberJoin[]
+  )
+    .filter((m) => m.role !== "client")
+    .map((m) => ({
+      user_id: m.user_id,
+      role: m.role,
+      full_name: m.profiles?.full_name ?? "Team member",
+      department_id: m.profiles?.department_id ?? null,
+      department_name: m.profiles?.department_id
+        ? deptMap[m.profiles.department_id] ?? null
+        : null,
+      weekly_capacity_hours:
+        m.profiles?.weekly_capacity_hours != null
+          ? Number(m.profiles.weekly_capacity_hours)
+          : null,
+      availability_status: m.profiles?.availability_status ?? null,
+    }));
+
+  const rawProjects = (projectsRes.data ?? []) as DashboardProjectRow[];
+  const rawTasks = (tasksRes.data ?? []) as DashboardTaskRow[];
+
+  // Role scoping: team_member sees their own tasks & projects they are assigned to;
+  // project_manager sees managed projects or all active org projects when none are explicitly assigned as manager.
+  const myProjectIds = new Set(
+    rawTasks
+      .filter((t) => t.assignee_id === ctx.user.id || t.reviewer_id === ctx.user.id)
+      .map((t) => t.project_id)
+  );
+  rawProjects
+    .filter((p) => p.manager_id === ctx.user.id)
+    .forEach((p) => myProjectIds.add(p.id));
+
+  const scopedProjects = isMemberOnly
+    ? rawProjects.filter((p) => myProjectIds.has(p.id))
+    : rawProjects;
+
+  const scopedTasks = isMemberOnly
+    ? rawTasks.filter(
+        (t) => t.assignee_id === ctx.user.id || t.reviewer_id === ctx.user.id
+      )
+    : rawTasks;
+
+  const scopedMembers = isMemberOnly
+    ? allMembers.filter((m) => m.user_id === ctx.user.id)
+    : allMembers;
+
+  const memberNameMap = Object.fromEntries(
+    allMembers.map((m) => [m.user_id, m.full_name])
+  );
+
+  const activities: DashboardActivityRow[] = (
+    (activitiesRes.data ?? []) as unknown as ActivityJoin[]
+  ).map((a) => ({
+    id: a.id,
+    actor_id: a.actor_id,
+    actor_name:
+      a.profiles?.full_name ??
+      (a.actor_id ? memberNameMap[a.actor_id] : null) ??
+      "System",
+    action: a.action,
+    entity_type: a.entity_type,
+    entity_id: a.entity_id,
+    summary: a.summary,
+    created_at: a.created_at,
+  }));
+
+  return {
+    organizationName: ctx.organizationName,
+    userId: ctx.user.id,
+    userFullName: ctx.user.fullName,
+    role: ctx.role,
+    roleTier,
+    todayIso,
+    fetchedAt: new Date().toISOString(),
+    projects: scopedProjects,
+    tasks: scopedTasks,
+    clients: (clientsRes.data ?? []) as DashboardClientRow[],
+    departments,
+    approvals: (approvalsRes.data ?? []) as DashboardApprovalRow[],
+    members: scopedMembers,
+    attendance: (attendanceRes.data ?? []) as DashboardAttendanceRow[],
+    leaves: (leavesRes.data ?? []) as DashboardLeaveRow[],
+    workLogs: (workLogsRes.data ?? []) as DashboardWorkLogRow[],
+    milestones: (milestonesRes.data ?? []) as DashboardMilestoneRow[],
+    activities,
+  };
+}

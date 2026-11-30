@@ -1,0 +1,24 @@
+# syntax=docker/dockerfile:1.7
+
+FROM node:22-alpine
+
+RUN apk add --no-cache libc6-compat
+
+WORKDIR /app
+
+ENV NODE_ENV=development
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=3000
+ENV HOSTNAME=0.0.0.0
+ENV WATCHPACK_POLLING=true
+
+# Install full dependencies (including devDependencies) reproducibly
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+# Copy project source (overlaid by bind mount in docker-compose.dev.yml)
+COPY . .
+
+EXPOSE 3000
+
+CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0", "--port", "3000"]

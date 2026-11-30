@@ -1,0 +1,4 @@
+-- Optional demo data: run only after signing up and replacing YOUR_ORG_UUID with your organization id.
+-- You can find it in Supabase Table Editor -> organizations.
+-- insert into public.clients(organization_id,name,company,email,status)
+-- values ('YOUR_ORG_UUID','Acme Studio','Acme Studio','hello@example.com','active');
