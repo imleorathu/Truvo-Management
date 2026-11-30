@@ -11,7 +11,14 @@ const backendApiOrigin = process.env.BACKEND_API_ORIGIN?.replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  compress: true,
   output: process.env.DOCKER_BUILD === "true" ? "standalone" : undefined,
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
+  experimental: {
+    optimizePackageImports: ["lucide-react", "recharts", "framer-motion"],
+  },
   async rewrites() {
     if (!backendApiOrigin) {
       return [];

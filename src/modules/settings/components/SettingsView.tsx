@@ -9,6 +9,7 @@ import { SegmentedControl } from "@/components/apple/segmented-control";
 import { TruvoLogo } from "@/components/brand/truvo-logo";
 import { useTheme } from "@/hooks";
 import { updateWorkspaceSettings } from "@/lib/actions";
+import { InvitationsManager } from "./InvitationsManager";
 import type { SettingsPageData, SettingsTab } from "../types/settings.types";
 
 export function SettingsView({ data }: { data: SettingsPageData }) {
@@ -36,7 +37,8 @@ export function SettingsView({ data }: { data: SettingsPageData }) {
         onChange={setTab}
         options={[
           { value: "general", label: "Workspace" },
-          { value: "users", label: "Users and roles" },
+          { value: "users", label: "Team & Access" },
+          ...(data.isAdmin ? [{ value: "invitations" as const, label: "Invitations" }] : []),
           { value: "appearance", label: "Appearance" },
           { value: "security", label: "Security" },
           { value: "integrations", label: "Integrations" },
@@ -128,6 +130,15 @@ export function SettingsView({ data }: { data: SettingsPageData }) {
             ))}
           </div>
         </Card>
+      )}
+
+      {tab === "invitations" && data.isAdmin && (
+        <InvitationsManager
+          actorRole={data.role}
+          departments={data.departments}
+          projects={data.projects}
+          clients={data.clients}
+        />
       )}
 
       {tab === "appearance" && (

@@ -1,9 +1,15 @@
 export type SettingsTab =
   | "general"
   | "users"
+  | "invitations"
   | "appearance"
   | "security"
   | "integrations";
+
+export type SettingsOptionRow = {
+  id: string;
+  name: string;
+};
 
 export type SettingsMemberRow = {
   id: string;
@@ -26,4 +32,7 @@ export type SettingsPageData = {
   isAdmin: boolean;
   members: SettingsMemberRow[];
   integrations: SettingsIntegrationRow[];
+  departments: SettingsOptionRow[];
+  projects: SettingsOptionRow[];
+  clients: SettingsOptionRow[];
 };

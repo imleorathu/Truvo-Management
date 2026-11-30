@@ -1,7 +1,7 @@
-# Application Security Audit
+# TRUVO Security Audit
 
-- **Methodology:** Bug Hunter STRIDE Threat Model (`.bug-hunter/threat-model.md`) + CWE / CVSS 3.1 scoring + live Supabase Security Advisors + `npm audit` reachability analysis.
-- **Confirmed High-Severity Security Defects Fixed (8):** `BH-001` through `BH-008` (RLS self-approval/tampering guards, arbitrary storage path deletion, `admin -> owner` escalation, stored `javascript:` XSS in deliverable URLs, missing server-side approval/finance role checks, finance page data exposure).
-- **Confirmed Medium-Severity Security Defects Fixed (7):** `BH-009` through `BH-015` (PostgREST filter injection, AI route timeout & client restriction, orphan file cleanup, cross-user notification leak, raw DB error leakage, search race condition, covering indexes).
-- **HTTP Hardening:** Added `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy` in `next.config.ts`.
-- **Credential Hygiene:** Verified zero secrets in `.env.example`, `.env.docker.example`, or client bundles; `.env.local`, `.env.docker`, and `.bug-hunter/` are gitignored.
+- **Token Entropy & Storage:** 256-bit CSPRNG tokens (`crypto.randomBytes(32).toString("base64url")`); only SHA-256 hashes are stored in `workspace_invites.token_hash`. Raw tokens are never persisted or logged.
+- **Rate Limiting:** Sliding-window rate limiting on create (`30/15m`), verify (`40/15m`), and accept (`15/15m`) invitation endpoints.
+- **Role Escalation Prevention:** Server-side `canAssignInviteRole()` blocks Admins from granting `owner` and blocks Members/Clients from creating or modifying invitations (`403 Forbidden`).
+- **Client Isolation:** Added server-side `requireInternalAccess(ctx)` on `/attendance`, `/work-logs`, `/reports`, and `/settings` redirecting `client` role users to `/portal` (enforced on server, not just sidebar hiding).
+- **Secret Hygiene:** `SUPABASE_SECRET_KEY` is strictly server-only (`import "server-only"` in `src/services/supabase/admin.ts`) and never exposed in `NEXT_PUBLIC_*` or browser bundles.

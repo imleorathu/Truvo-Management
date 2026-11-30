@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "./server";
 import type {
@@ -12,7 +13,11 @@ type MembershipRow = {
   organizations: { id: string; name: string; slug: string } | null;
 };
 
-export async function getWorkspaceContext(): Promise<WorkspaceContext> {
+/**
+ * Memoized per-request via React cache() so layout + page server components share a single
+ * Supabase auth + membership + profile + notifications lookup instead of executing twice.
+ */
+export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => {
   const supabase = await createClient();
   const {
     data: { user },
@@ -74,6 +79,12 @@ export async function getWorkspaceContext(): Promise<WorkspaceContext> {
     workspaces,
     notifications: (notifRes.data ?? []) as NotificationItem[],
   };
+});
+
+export function requireInternalAccess(ctx: WorkspaceContext) {
+  if (ctx.role === "client") {
+    redirect("/portal");
+  }
 }
 
 export async function getOptionalWorkspaceContext() {

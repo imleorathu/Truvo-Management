@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getWorkspaceContext } from "@/services/supabase/workspace";
+import { getWorkspaceContext, requireInternalAccess } from "@/services/supabase/workspace";
 import { PageHeading } from "@/components/page-heading";
 import { WorkLogsView, getWorkLogsPageData } from "@/modules/work-logs";
 
@@ -9,6 +9,7 @@ export const metadata: Metadata = {
 
 export default async function WorkLogsPage() {
   const ctx = await getWorkspaceContext();
+  requireInternalAccess(ctx);
   const data = await getWorkLogsPageData(ctx);
 
   return (

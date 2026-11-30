@@ -18,7 +18,7 @@ export async function getSettingsPageData(
 ): Promise<SettingsPageData> {
   const supabase = await createClient();
 
-  const [membersRes, integrationsRes] = await Promise.all([
+  const [membersRes, integrationsRes, deptsRes, projectsRes, clientsRes] = await Promise.all([
     supabase
       .from("memberships")
       .select("id, user_id, role, profiles(full_name, job_title)")
@@ -29,6 +29,24 @@ export async function getSettingsPageData(
       .select("id, provider, status, updated_at")
       .eq("organization_id", ctx.organizationId)
       .order("provider"),
+    supabase
+      .from("departments")
+      .select("id, name")
+      .eq("organization_id", ctx.organizationId)
+      .order("name")
+      .limit(50),
+    supabase
+      .from("projects")
+      .select("id, name")
+      .eq("organization_id", ctx.organizationId)
+      .order("name")
+      .limit(100),
+    supabase
+      .from("clients")
+      .select("id, name")
+      .eq("organization_id", ctx.organizationId)
+      .order("name")
+      .limit(100),
   ]);
 
   const members: SettingsMemberRow[] = (
@@ -47,5 +65,8 @@ export async function getSettingsPageData(
     isAdmin: ["owner", "admin"].includes(ctx.role),
     members,
     integrations: (integrationsRes.data ?? []) as SettingsIntegrationRow[],
+    departments: (deptsRes.data ?? []) as { id: string; name: string }[],
+    projects: (projectsRes.data ?? []) as { id: string; name: string }[],
+    clients: (clientsRes.data ?? []) as { id: string; name: string }[],
   };
 }
