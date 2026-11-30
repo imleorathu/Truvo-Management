@@ -7,9 +7,22 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
 ];
 
+const backendApiOrigin = process.env.BACKEND_API_ORIGIN?.replace(/\/+$/, "");
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   output: process.env.DOCKER_BUILD === "true" ? "standalone" : undefined,
+  async rewrites() {
+    if (!backendApiOrigin) {
+      return [];
+    }
+    return [
+      {
+        source: "/api/v1/:path*",
+        destination: `${backendApiOrigin}/api/v1/:path*`,
+      },
+    ];
+  },
   async headers() {
     return [
       {

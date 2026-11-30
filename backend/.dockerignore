@@ -1,0 +1,15 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+wallet
+*.pem
+*.key
+*.p12
+*.sso
+*.jks
+*.log
+tests
+coverage
+.git
