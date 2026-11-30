@@ -75,11 +75,82 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
          FROM memberships m
          JOIN profiles p ON p.id = m.user_id
         WHERE m.organization_id = :organizationId
+          AND m.status = 'active'
+          AND p.deleted_at IS NULL
         ORDER BY p.full_name ASC`,
       { organizationId: request.auth!.organizationId }
     );
     return { data: rows };
   });
+
+  app.delete(
+    "/api/v1/users/:userId",
+    { preHandler: [requireAuth, requireRole("admin")] },
+    async (request) => {
+      const targetUserId = (request.params as { userId: string }).userId;
+      const actor = request.auth!;
+      if (targetUserId === actor.userId) {
+        throw new ValidationError("You cannot delete your own account.");
+      }
+
+      const targetRows = await queryRows<{ ROLE: string; EMAIL: string }>(
+        `SELECT m.role, p.email
+           FROM memberships m
+           JOIN profiles p ON p.id = m.user_id
+          WHERE m.organization_id = :organizationId AND m.user_id = :targetUserId`,
+        { organizationId: actor.organizationId, targetUserId }
+      );
+      const target = targetRows[0];
+      if (!target) {
+        throw new NotFoundError("User not found in your organization.");
+      }
+      if (target.ROLE === "owner") {
+        throw new ValidationError("Owner accounts cannot be deleted without ownership transfer.");
+      }
+      if (actor.role === "admin" && target.ROLE === "admin") {
+        throw new ValidationError("Admins cannot delete other Admins.");
+      }
+
+      await executeStatement(
+        `DELETE FROM memberships WHERE organization_id = :organizationId AND user_id = :targetUserId`,
+        { organizationId: actor.organizationId, targetUserId }
+      );
+      await executeStatement(
+        `UPDATE user_sessions SET revoked_at = SYSTIMESTAMP WHERE user_id = :targetUserId AND revoked_at IS NULL`,
+        { targetUserId }
+      );
+      await executeStatement(
+        `UPDATE auth_users SET is_active = 0, updated_at = SYSTIMESTAMP
+          WHERE id = :targetUserId
+            AND NOT EXISTS (SELECT 1 FROM memberships WHERE user_id = :targetUserId)`,
+        { targetUserId }
+      );
+      await executeStatement(
+        `UPDATE profiles SET deleted_at = SYSTIMESTAMP, deleted_by = :actorId, updated_at = SYSTIMESTAMP
+          WHERE id = :targetUserId
+            AND NOT EXISTS (SELECT 1 FROM memberships WHERE user_id = :targetUserId)`,
+        { actorId: actor.userId, targetUserId }
+      );
+      await executeStatement(
+        `INSERT INTO activity_logs (id, organization_id, actor_id, action, entity_type, entity_id, metadata)
+         VALUES (:id, :organizationId, :actorId, 'user.deleted', 'user', :targetUserId, :metadata)`,
+        {
+          id: generateId(),
+          organizationId: actor.organizationId,
+          actorId: actor.userId,
+          targetUserId,
+          metadata: JSON.stringify({
+            deleted_user_id: targetUserId,
+            deleted_email: target.EMAIL,
+            deleted_role: target.ROLE,
+            actor_role: actor.role,
+          }),
+        }
+      );
+
+      return { ok: true, deletedUserId: targetUserId, message: "User successfully deleted." };
+    }
+  );
 
   // 2. Organizations & Workspaces
   app.get("/api/v1/organizations", { preHandler: [requireAuth] }, async (request) => {

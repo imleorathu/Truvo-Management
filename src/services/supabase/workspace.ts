@@ -51,7 +51,7 @@ export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => 
       .eq("user_id", userId),
     supabase
       .from("profiles")
-      .select("full_name")
+      .select("full_name, deleted_at")
       .eq("id", userId)
       .maybeSingle(),
     supabase
@@ -67,6 +67,11 @@ export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => 
     membershipsRes.error?.code === "42P01"
   ) {
     redirect("/login?setup=schema");
+  }
+
+  const profileData = profileRes.data as { full_name?: string | null; deleted_at?: string | null } | null;
+  if (profileData?.deleted_at) {
+    redirect("/login?setup=workspace");
   }
 
   const rows = (membershipsRes.data ?? []) as unknown as MembershipRow[];
