@@ -47,13 +47,11 @@ export async function GET(request: Request) {
   const orgName =
     (invite.organizations as unknown as { name?: string } | null)?.name ?? "TRUVO Workspace";
 
-  // Check whether an account with this email already exists (without leaking sensitive user fields)
-  const { data: existingProfile } = await admin
-    .from("profiles")
-    .select("id")
-    .ilike("email", invite.email)
-    .limit(1)
-    .maybeSingle();
+  // Check whether an auth account with this email already exists (without leaking sensitive user fields)
+  const { data: authList } = await admin.auth.admin.listUsers({ perPage: 1000 });
+  const existingAccount = (authList?.users ?? []).some(
+    (u) => u.email?.trim().toLowerCase() === (invite.email as string).trim().toLowerCase()
+  );
 
   return NextResponse.json(
     {
@@ -65,7 +63,7 @@ export async function GET(request: Request) {
       organizationName: orgName,
       personalMessage: invite.personal_message ?? null,
       expiresAt: invite.expires_at,
-      existingAccount: Boolean(existingProfile?.id),
+      existingAccount,
     },
     {
       status: 200,

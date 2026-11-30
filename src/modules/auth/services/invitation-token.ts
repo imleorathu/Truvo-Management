@@ -5,8 +5,13 @@ export type InvitationStatus = "pending" | "accepted" | "expired" | "revoked";
 export const ALLOWED_INVITE_ROLES = [
   "owner",
   "admin",
+  "project_manager",
+  "department_manager",
+  "account_manager",
+  "finance_manager",
   "manager",
   "member",
+  "freelancer",
   "client",
 ] as const;
 

@@ -181,16 +181,19 @@ export async function POST(request: Request) {
     );
   }
 
-  // Check if user already belongs to this organization
-  const { data: existingMembers } = await admin
-    .from("memberships")
-    .select("id, user_id, profiles!inner(email)")
-    .eq("organization_id", actor.organizationId);
+  // Check if user already belongs to this organization using auth.users email mapping
+  const [{ data: existingMembers }, { data: authList }] = await Promise.all([
+    admin
+      .from("memberships")
+      .select("user_id")
+      .eq("organization_id", actor.organizationId),
+    admin.auth.admin.listUsers({ perPage: 1000 }),
+  ]);
 
-  const alreadyMember = (existingMembers ?? []).some((m) => {
-    const profile = m.profiles as unknown as { email?: string } | null;
-    return profile?.email?.toLowerCase() === email;
-  });
+  const memberUserIds = new Set((existingMembers ?? []).map((m) => m.user_id as string));
+  const alreadyMember = (authList?.users ?? []).some(
+    (u) => memberUserIds.has(u.id) && u.email?.trim().toLowerCase() === email
+  );
   if (alreadyMember) {
     return NextResponse.json(
       { error: "This user is already a member of your workspace." },

@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { getWorkspaceContext } from "@/lib/workspace";
+import { getWorkspaceContext, requireInternalAccess } from "@/services/supabase/workspace";
 import { PageHeading } from "@/components/page-heading";
 import { Button, Card, FieldLabel, Input, Select, StatusPill, Textarea } from "@/components/ui";
 import { InviteMemberForm } from "@/components/invite-member-form";
@@ -7,6 +7,7 @@ import { createLeaveRequest, updateLeaveStatus, updateMyProfile } from "@/lib/ac
 
 export default async function TeamPage() {
   const ctx = await getWorkspaceContext();
+  requireInternalAccess(ctx);
   const supabase = await createClient();
 
   const [membersRes, deptsRes, clientsRes, leaveRes, myProfileRes] = await Promise.all([
@@ -41,6 +42,7 @@ export default async function TeamPage() {
 
   const members = (membersRes.data ?? []) as unknown as MemberJoin[];
   const isAdmin = ["owner", "admin", "department_manager"].includes(ctx.role);
+  const canViewRates = ["owner", "admin", "finance_manager"].includes(ctx.role);
   const myProfile = myProfileRes.data;
 
   return (
@@ -79,7 +81,9 @@ export default async function TeamPage() {
             </div>
             <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-[11px] text-muted">
               <span>Capacity: {m.profiles?.weekly_capacity_hours ?? 40}h / week</span>
-              <span>{m.profiles?.hourly_rate ? `LKR ${m.profiles.hourly_rate}/hr` : "Rate not set"}</span>
+              {canViewRates && (
+                <span>{m.profiles?.hourly_rate ? `LKR ${m.profiles.hourly_rate}/hr` : "Rate not set"}</span>
+              )}
             </div>
           </Card>
         ))}

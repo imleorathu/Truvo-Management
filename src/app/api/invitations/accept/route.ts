@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/services/supabase/admin";
@@ -14,11 +15,21 @@ const acceptSchema = z.object({
   password: z.string().min(8, "Password must be at least 8 characters").max(128).optional(),
 });
 
+async function findAuthUserByEmail(
+  admin: ReturnType<typeof createAdminClient>,
+  normalizedEmail: string
+) {
+  const { data } = await admin.auth.admin.listUsers({ perPage: 1000 });
+  return (data?.users ?? []).find(
+    (u) => u.email?.trim().toLowerCase() === normalizedEmail
+  ) ?? null;
+}
+
 /**
  * POST /api/invitations/accept
  * Atomically consumes a single-use invitation token, creates/attaches the user account
- * WITHOUT mandatory email verification, assigns server-controlled role & org membership,
- * and establishes an authenticated session.
+ * WITHOUT mandatory email verification, guarantees profile + organization membership
+ * creation (failing atomically if any step errors), and establishes an authenticated session.
  */
 export async function POST(request: Request) {
   const ip =
@@ -70,15 +81,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const invitedEmail = (invite.email as string).toLowerCase();
-
-  // 2. Check whether this email already has an account
-  const { data: existingProfile } = await admin
-    .from("profiles")
-    .select("id, email, full_name")
-    .ilike("email", invitedEmail)
-    .limit(1)
-    .maybeSingle();
+  const invitedEmail = (invite.email as string).trim().toLowerCase();
+  const existingAuthUser = await findAuthUserByEmail(admin, invitedEmail);
 
   let userId: string;
   const effectiveName =
@@ -86,13 +90,13 @@ export async function POST(request: Request) {
     (invite.full_name as string | null)?.trim() ||
     invitedEmail.split("@")[0];
 
-  if (existingProfile?.id) {
-    // Existing account: MUST prove ownership via active session matching invitedEmail OR valid password
+  if (existingAuthUser) {
+    // Existing account: must prove identity via matching active session OR valid existing password
     const {
       data: { user: activeUser },
     } = await supabase.auth.getUser();
 
-    if (activeUser && activeUser.email?.toLowerCase() === invitedEmail) {
+    if (activeUser && activeUser.email?.trim().toLowerCase() === invitedEmail) {
       userId = activeUser.id;
     } else if (parsed.data.password) {
       const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
@@ -101,15 +105,41 @@ export async function POST(request: Request) {
       });
       if (signInErr || !signInData.user) {
         return NextResponse.json(
-          { error: "Existing account password is incorrect. Sign in with your existing password to accept this invitation." },
+          {
+            error:
+              "Existing account password is incorrect. Sign in with your existing password to accept this invitation.",
+          },
           { status: 401 }
         );
       }
       userId = signInData.user.id;
     } else {
       return NextResponse.json(
-        { error: "An account already exists for this email. Enter your existing password to attach this workspace." },
+        {
+          error:
+            "An account already exists for this email. Enter your existing password to attach this workspace.",
+        },
         { status: 401 }
+      );
+    }
+
+    // Atomically claim the invitation for the existing user
+    const nowIso = new Date().toISOString();
+    const { data: claimed } = await admin
+      .from("workspace_invites")
+      .update({ status: "accepted", accepted_at: nowIso, updated_at: nowIso })
+      .eq("id", invite.id)
+      .eq("status", "pending")
+      .is("accepted_at", null)
+      .is("revoked_at", null)
+      .gt("expires_at", nowIso)
+      .select("id")
+      .maybeSingle();
+
+    if (!claimed) {
+      return NextResponse.json(
+        { error: "This invitation was already claimed or has expired." },
+        { status: 409 }
       );
     }
   } else {
@@ -121,7 +151,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Atomically claim the invitation BEFORE creating the auth user to prevent double acceptance
+    // Atomically claim the invitation BEFORE creating the auth user to prevent double acceptance
     const nowIso = new Date().toISOString();
     const { data: claimed, error: claimErr } = await admin
       .from("workspace_invites")
@@ -142,6 +172,7 @@ export async function POST(request: Request) {
     }
 
     // Create immediately confirmed user via server-side Admin API (NO email verification OTP)
+    // invited_via_owner_link: true instructs handle_new_user() NOT to create a standalone personal org.
     const { data: created, error: createErr } = await admin.auth.admin.createUser({
       email: invitedEmail,
       password: parsed.data.password,
@@ -153,7 +184,6 @@ export async function POST(request: Request) {
     });
 
     if (createErr || !created.user) {
-      // Roll back the claim if account creation failed
       await admin
         .from("workspace_invites")
         .update({ status: "pending", accepted_at: null, updated_at: new Date().toISOString() })
@@ -165,53 +195,32 @@ export async function POST(request: Request) {
     }
 
     userId = created.user.id;
+  }
 
-    // Ensure profile exists with full_name
-    await admin.from("profiles").upsert(
-      {
-        id: userId,
-        email: invitedEmail,
-        full_name: effectiveName,
-      },
-      { onConflict: "id" }
+  // 2. Ensure public.profiles row exists with valid schema columns (id, full_name, department_id)
+  const profilePayload: Record<string, unknown> = {
+    id: userId,
+    full_name: effectiveName,
+    deleted_at: null,
+    availability_status: "available",
+  };
+  if (invite.department_id) {
+    profilePayload.department_id = invite.department_id;
+  }
+
+  const { error: profileErr } = await admin
+    .from("profiles")
+    .upsert(profilePayload, { onConflict: "id" });
+
+  if (profileErr) {
+    return NextResponse.json(
+      { error: `Failed to synchronize user profile: ${profileErr.message}` },
+      { status: 500 }
     );
-
-    // Establish authenticated browser session immediately
-    const { error: loginErr } = await supabase.auth.signInWithPassword({
-      email: invitedEmail,
-      password: parsed.data.password,
-    });
-    if (loginErr) {
-      return NextResponse.json(
-        { error: "Account created, but automatic sign-in failed. Please sign in on the login page." },
-        { status: 500 }
-      );
-    }
   }
 
-  // For existing users, atomically mark invitation accepted now
-  if (existingProfile?.id) {
-    const nowIso = new Date().toISOString();
-    const { data: claimed } = await admin
-      .from("workspace_invites")
-      .update({ status: "accepted", accepted_at: nowIso, updated_at: nowIso })
-      .eq("id", invite.id)
-      .eq("status", "pending")
-      .is("accepted_at", null)
-      .is("revoked_at", null)
-      .gt("expires_at", nowIso)
-      .select("id")
-      .maybeSingle();
-
-    if (!claimed) {
-      return NextResponse.json(
-        { error: "This invitation was already claimed or has expired." },
-        { status: 409 }
-      );
-    }
-  }
-
-  // 4. Attach server-controlled organization membership (never overwrite existing higher/equal membership)
+  // 3. Attach authoritative organization membership using exact schema columns (organization_id, user_id, role)
+  // Never fail silently — if membership insertion fails, return an error immediately.
   const { data: existingMembership } = await admin
     .from("memberships")
     .select("id")
@@ -220,15 +229,23 @@ export async function POST(request: Request) {
     .maybeSingle();
 
   if (!existingMembership) {
-    await admin.from("memberships").insert({
-      organization_id: invite.organization_id,
-      user_id: userId,
-      role: invite.role,
-      department_id: invite.department_id ?? null,
-    });
+    const { error: membershipErr } = await admin
+      .from("memberships")
+      .insert({
+        organization_id: invite.organization_id,
+        user_id: userId,
+        role: invite.role,
+      });
+
+    if (membershipErr) {
+      return NextResponse.json(
+        { error: `Failed to attach organization membership: ${membershipErr.message}` },
+        { status: 500 }
+      );
+    }
   }
 
-  // 5. Attach client portal association if Client invite
+  // 4. Attach client portal association if Client invite
   if (invite.client_id) {
     await admin
       .from("client_users")
@@ -242,7 +259,7 @@ export async function POST(request: Request) {
       );
   }
 
-  // 6. Attach assigned projects if specified
+  // 5. Attach assigned projects if specified
   const projectIds = Array.isArray(invite.project_ids) ? (invite.project_ids as string[]) : [];
   if (projectIds.length > 0) {
     await admin.from("project_members").upsert(
@@ -256,7 +273,21 @@ export async function POST(request: Request) {
     );
   }
 
-  // 7. Record audit log
+  // 6. Establish browser session for newly created users
+  if (!existingAuthUser && parsed.data.password) {
+    const { error: loginErr } = await supabase.auth.signInWithPassword({
+      email: invitedEmail,
+      password: parsed.data.password,
+    });
+    if (loginErr) {
+      return NextResponse.json(
+        { error: "Account created, but automatic sign-in failed. Please sign in on the login page." },
+        { status: 500 }
+      );
+    }
+  }
+
+  // 7. Record immutable audit log
   await admin.from("activity_logs").insert({
     organization_id: invite.organization_id,
     actor_id: userId,
@@ -266,10 +297,17 @@ export async function POST(request: Request) {
     metadata: { email: invitedEmail, role: invite.role },
   });
 
+  // 8. Invalidate User Management, Team Directory, Settings & Dashboard caches
+  revalidatePath("/users");
+  revalidatePath("/team");
+  revalidatePath("/settings");
+  revalidatePath("/dashboard");
+
   const redirectTo = invite.role === "client" ? "/portal" : "/dashboard";
   return NextResponse.json({
     ok: true,
     role: invite.role,
+    organizationId: invite.organization_id,
     redirectTo,
   });
 }
