@@ -2,6 +2,8 @@ export type UserProfileData = {
   id: string;
   email: string;
   full_name: string;
+  avatar_url: string | null;
+  bio: string | null;
   job_title: string | null;
   department_id: string | null;
   hourly_rate: number | null;
@@ -10,6 +12,7 @@ export type UserProfileData = {
   skills: string[];
   role: string;
   organizationName: string;
+  created_at: string | null;
 };
 
 export type ProfileActivityRow = {

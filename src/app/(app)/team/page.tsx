@@ -1,9 +1,15 @@
+import { format } from "date-fns";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/services/supabase/admin";
 import { getWorkspaceContext, requireInternalAccess } from "@/services/supabase/workspace";
 import { PageHeading } from "@/components/page-heading";
 import { Button, Card, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea } from "@/components/ui";
 import { InviteMemberForm } from "@/components/invite-member-form";
 import { createLeaveRequest, updateLeaveStatus, updateMyProfile } from "@/lib/actions";
+import {
+  TeamDirectoryView,
+  type TeamMemberCardItem,
+} from "@/modules/team/components/TeamDirectoryView";
 
 export default async function TeamPage() {
   const ctx = await getWorkspaceContext();
@@ -13,15 +19,20 @@ export default async function TeamPage() {
   const [membersRes, deptsRes, clientsRes, leaveRes, myProfileRes] = await Promise.all([
     supabase
       .from("memberships")
-      .select("id, user_id, role, department, created_at, profiles(full_name, job_title, skills, availability_status, weekly_capacity_hours, hourly_rate)")
-      .eq("organization_id", ctx.organizationId),
+      .select(
+        "id, user_id, role, department, created_at, profiles(full_name, avatar_url, bio, job_title, department_id, skills, availability_status, weekly_capacity_hours, hourly_rate)"
+      )
+      .eq("organization_id", ctx.organizationId)
+      .order("created_at", { ascending: true })
+      .limit(200),
     supabase.from("departments").select("id, name").eq("organization_id", ctx.organizationId),
     supabase.from("clients").select("id, name").eq("organization_id", ctx.organizationId),
     supabase
       .from("leave_requests")
       .select("*, profiles!leave_requests_user_id_fkey(full_name)")
       .eq("organization_id", ctx.organizationId)
-      .order("start_date", { ascending: false }),
+      .order("start_date", { ascending: false })
+      .limit(50),
     supabase.from("profiles").select("*").eq("id", ctx.user.id).maybeSingle(),
   ]);
 
@@ -30,9 +41,13 @@ export default async function TeamPage() {
     user_id: string;
     role: string;
     department: string | null;
+    created_at: string;
     profiles: {
       full_name: string | null;
+      avatar_url: string | null;
+      bio: string | null;
       job_title: string | null;
+      department_id: string | null;
       skills: string[] | null;
       availability_status: string | null;
       weekly_capacity_hours: number | null;
@@ -40,7 +55,42 @@ export default async function TeamPage() {
     } | null;
   };
 
-  const members = (membersRes.data ?? []) as unknown as MemberJoin[];
+  const rawMembers = (membersRes.data ?? []) as unknown as MemberJoin[];
+  const deptNameById = new Map<string, string>(
+    ((deptsRes.data ?? []) as Array<{ id: string; name: string }>).map((d) => [d.id, d.name])
+  );
+
+  const emailByUserId = new Map<string, string>();
+  try {
+    const admin = createAdminClient();
+    const { data: authList } = await admin.auth.admin.listUsers({ perPage: 200 });
+    for (const u of authList?.users ?? []) {
+      if (u.id && u.email) emailByUserId.set(u.id, u.email);
+    }
+  } catch {
+    // Non-fatal fallback
+  }
+
+  const members: TeamMemberCardItem[] = rawMembers.map((m) => ({
+    id: m.id,
+    userId: m.user_id,
+    fullName: m.profiles?.full_name ?? "Workspace Member",
+    email: emailByUserId.get(m.user_id) ?? "member@truvo.agency",
+    avatarUrl: m.profiles?.avatar_url ?? null,
+    bio: m.profiles?.bio ?? null,
+    jobTitle: m.profiles?.job_title ?? null,
+    role: m.role,
+    departmentName:
+      (m.profiles?.department_id ? deptNameById.get(m.profiles.department_id) : null) ??
+      m.department ??
+      null,
+    availabilityStatus: m.profiles?.availability_status ?? "available",
+    weeklyCapacityHours: Number(m.profiles?.weekly_capacity_hours ?? 40),
+    hourlyRate: m.profiles?.hourly_rate != null ? Number(m.profiles.hourly_rate) : null,
+    skills: Array.isArray(m.profiles?.skills) ? m.profiles.skills : [],
+    joinedLabel: format(new Date(m.created_at), "dd MMM yyyy"),
+  }));
+
   const isAdmin = ["owner", "admin", "department_manager"].includes(ctx.role);
   const canViewRates = ["owner", "admin", "finance_manager"].includes(ctx.role);
   const myProfile = myProfileRes.data;
@@ -49,45 +99,19 @@ export default async function TeamPage() {
     <div className="space-y-6">
       <PageHeading
         title="Team Members"
-        description="Agency directory, roles, skills, availability, invitations, and leave management."
+        description="Click any teammate to view their profile, photo, bio, skills, and availability."
       />
 
       {["owner", "admin"].includes(ctx.role) && (
         <InviteMemberForm clients={(clientsRes.data ?? []) as { id: string; name: string }[]} />
       )}
 
-      {/* Team Directory */}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {members.map((m) => (
-          <Card key={m.id} className="p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="text-sm font-medium text-ink">
-                  {m.profiles?.full_name ?? "Workspace Member"}
-                </div>
-                <div className="mt-0.5 text-xs text-muted">
-                  {m.profiles?.job_title ?? m.role.replaceAll("_", " ")}
-                </div>
-              </div>
-              <StatusPill value={m.profiles?.availability_status ?? "available"} />
-            </div>
-            <div className="mt-4 flex flex-wrap gap-1.5">
-              <StatusPill value={m.role} />
-              {(m.profiles?.skills ?? []).map((skill) => (
-                <span key={skill} className="rounded-full border border-line bg-surface-muted px-2 py-0.5 text-[10px] font-bold text-muted">
-                  {skill}
-                </span>
-              ))}
-            </div>
-            <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-[11px] text-muted">
-              <span>Capacity: {m.profiles?.weekly_capacity_hours ?? 40}h / week</span>
-              {canViewRates && (
-                <span>{m.profiles?.hourly_rate ? `LKR ${m.profiles.hourly_rate}/hr` : "Rate not set"}</span>
-              )}
-            </div>
-          </Card>
-        ))}
-      </div>
+      {/* Interactive Team Directory with Profile Photos & Details Modal */}
+      <TeamDirectoryView
+        members={members}
+        canViewRates={canViewRates}
+        organizationName={ctx.organizationName}
+      />
 
       {/* My Profile + Leave Management */}
       <div className="grid gap-6 lg:grid-cols-2">

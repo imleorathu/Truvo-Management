@@ -21,7 +21,7 @@ export default async function UsersPage() {
   const [membersRes, invitesRes, clientsRes, deletedAuditRes, tasksRes] = await Promise.all([
     supabase
       .from("memberships")
-      .select("id, user_id, role, created_at, profiles(full_name, job_title)")
+      .select("id, user_id, role, created_at, profiles(full_name, avatar_url, job_title)")
       .eq("organization_id", ctx.organizationId)
       .order("created_at", { ascending: true })
       .limit(200),
@@ -65,7 +65,7 @@ export default async function UsersPage() {
     user_id: string;
     role: string;
     created_at: string;
-    profiles: { full_name: string | null; job_title: string | null } | null;
+    profiles: { full_name: string | null; avatar_url: string | null; job_title: string | null } | null;
   };
   const rawMembers = (membersRes.data ?? []) as unknown as MemberJoin[];
 
@@ -87,6 +87,7 @@ export default async function UsersPage() {
     membershipId: m.id,
     userId: m.user_id,
     fullName: m.profiles?.full_name ?? "Workspace User",
+    avatarUrl: m.profiles?.avatar_url ?? null,
     email:
       emailByUserId.get(m.user_id) ??
       (m.user_id === ctx.user.id ? ctx.user.email ?? "owner@truvo.agency" : "member@truvo.agency"),

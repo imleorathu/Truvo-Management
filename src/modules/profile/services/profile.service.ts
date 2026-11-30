@@ -14,7 +14,7 @@ export async function getProfilePageData(
       supabase
         .from("profiles")
         .select(
-          "id, full_name, job_title, department_id, hourly_rate, availability_status, weekly_capacity_hours, skills"
+          "id, full_name, avatar_url, bio, job_title, department_id, hourly_rate, availability_status, weekly_capacity_hours, skills, created_at"
         )
         .eq("id", ctx.user.id)
         .maybeSingle(),
@@ -51,12 +51,15 @@ export async function getProfilePageData(
 
   const raw = profileRes.data as {
     full_name?: string | null;
+    avatar_url?: string | null;
+    bio?: string | null;
     job_title?: string | null;
     department_id?: string | null;
     hourly_rate?: number | null;
     availability_status?: string | null;
     weekly_capacity_hours?: number | null;
     skills?: string[] | null;
+    created_at?: string | null;
   } | null;
 
   const tasks = tasksRes.data ?? [];
@@ -70,6 +73,8 @@ export async function getProfilePageData(
       id: ctx.user.id,
       email: ctx.user.email ?? "",
       full_name: raw?.full_name ?? ctx.user.fullName,
+      avatar_url: raw?.avatar_url ?? null,
+      bio: raw?.bio ?? null,
       job_title: raw?.job_title ?? null,
       department_id: raw?.department_id ?? null,
       hourly_rate: raw?.hourly_rate != null ? Number(raw.hourly_rate) : null,
@@ -78,6 +83,7 @@ export async function getProfilePageData(
       skills: Array.isArray(raw?.skills) ? raw.skills : [],
       role: ctx.role,
       organizationName: ctx.organizationName,
+      created_at: raw?.created_at ?? null,
     },
     departments: (deptsRes.data ?? []) as { id: string; name: string }[],
     recentActivity: (activityRes.data ?? []) as ProfileActivityRow[],

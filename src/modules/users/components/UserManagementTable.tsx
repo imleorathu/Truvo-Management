@@ -11,6 +11,7 @@ export interface ManagedUserRow {
   userId: string;
   fullName: string;
   email: string;
+  avatarUrl?: string | null;
   jobTitle: string | null;
   role: string;
   joinedLabel: string;
@@ -252,20 +253,34 @@ export function UserManagementTable({
                     key={m.membershipId}
                     className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-ink">
-                        <span className="truncate">{m.fullName}</span>
-                        {m.userId === actorId && (
-                          <span className="rounded-full bg-brand/12 px-2 py-0.5 text-[10px] font-medium text-brand">
-                            You
-                          </span>
-                        )}
-                      </div>
-                      <div className="truncate text-xs text-muted">
-                        {m.email} · {m.jobTitle ?? "Member"} · Joined {m.joinedLabel}
-                        {typeof m.assignedTaskCount === "number" && (
-                          <span> · {m.assignedTaskCount} assigned {m.assignedTaskCount === 1 ? "task" : "tasks"}</span>
-                        )}
+                    <div className="flex min-w-0 items-center gap-3">
+                      {m.avatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={m.avatarUrl}
+                          alt={m.fullName}
+                          className="h-9 w-9 shrink-0 rounded-full border border-line object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#080808] font-mono text-[11px] font-medium text-[#F4F4F2]">
+                          {m.fullName.slice(0, 2).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-ink">
+                          <span className="truncate">{m.fullName}</span>
+                          {m.userId === actorId && (
+                            <span className="rounded-full bg-brand/12 px-2 py-0.5 text-[10px] font-medium text-brand">
+                              You
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate text-xs text-muted">
+                          {m.email} · {m.jobTitle ?? "Member"} · Joined {m.joinedLabel}
+                          {typeof m.assignedTaskCount === "number" && (
+                            <span> · {m.assignedTaskCount} assigned {m.assignedTaskCount === 1 ? "task" : "tasks"}</span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
