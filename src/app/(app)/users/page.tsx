@@ -19,7 +19,7 @@ export default async function UsersPage() {
   const supabase = await createClient();
   const isAdmin = ["owner", "admin"].includes(ctx.role);
 
-  const [membersRes, invitesRes, clientsRes, deletedAuditRes] = await Promise.all([
+  const [membersRes, invitesRes, clientsRes, deletedAuditRes, tasksRes] = await Promise.all([
     supabase
       .from("memberships")
       .select("id, user_id, role, created_at, profiles(full_name, job_title)")
@@ -46,7 +46,20 @@ export default async function UsersPage() {
           .order("created_at", { ascending: false })
           .limit(50)
       : Promise.resolve({ data: [] }),
+    supabase
+      .from("tasks")
+      .select("assignee_id")
+      .eq("organization_id", ctx.organizationId)
+      .not("assignee_id", "is", null)
+      .limit(1000),
   ]);
+
+  const taskCountByUser = new Map<string, number>();
+  for (const t of (tasksRes.data ?? []) as Array<{ assignee_id: string | null }>) {
+    if (t.assignee_id) {
+      taskCountByUser.set(t.assignee_id, (taskCountByUser.get(t.assignee_id) ?? 0) + 1);
+    }
+  }
 
   type MemberJoin = {
     id: string;
@@ -81,6 +94,7 @@ export default async function UsersPage() {
     jobTitle: m.profiles?.job_title ?? null,
     role: m.role,
     joinedLabel: format(new Date(m.created_at), "dd MMM yyyy"),
+    assignedTaskCount: taskCountByUser.get(m.user_id) ?? 0,
   }));
 
   const deletedUsers: DeletedUserAuditRow[] = (

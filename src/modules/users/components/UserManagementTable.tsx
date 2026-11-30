@@ -14,6 +14,7 @@ export interface ManagedUserRow {
   jobTitle: string | null;
   role: string;
   joinedLabel: string;
+  assignedTaskCount?: number;
 }
 
 export interface DeletedUserAuditRow {
@@ -236,6 +237,9 @@ export function UserManagementTable({
                       </div>
                       <div className="truncate text-xs text-muted">
                         {m.email} · {m.jobTitle ?? "Member"} · Joined {m.joinedLabel}
+                        {typeof m.assignedTaskCount === "number" && (
+                          <span> · {m.assignedTaskCount} assigned {m.assignedTaskCount === 1 ? "task" : "tasks"}</span>
+                        )}
                       </div>
                     </div>
 

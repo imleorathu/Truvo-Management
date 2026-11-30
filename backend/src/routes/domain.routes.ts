@@ -271,28 +271,86 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
     }
   );
 
-  // 5. Tasks
+  // 5. Tasks (Strict role + assignment visibility isolation)
   app.get("/api/v1/tasks", { preHandler: [requireAuth] }, async (request) => {
     const projectId = (request.query as { projectId?: string })?.projectId;
+    const isLeader = ["owner", "admin", "manager"].includes(request.auth!.role);
+    const isClient = request.auth!.role === "client";
+
     const rows = await queryRows(
-      `SELECT id, project_id, assignee_id, title, status, priority, estimated_hours, due_date, updated_at
-         FROM tasks
-        WHERE organization_id = :organizationId
-          AND (:projectId IS NULL OR project_id = :projectId)
-          AND (:isClient = 0 OR client_visible = 1)
-        ORDER BY position ASC, updated_at DESC`,
+      `SELECT t.id, t.project_id, t.assignee_id, t.title, t.status, t.priority, t.estimated_hours, t.due_date, t.updated_at
+         FROM tasks t
+        WHERE t.organization_id = :organizationId
+          AND (:projectId IS NULL OR t.project_id = :projectId)
+          AND (
+            :isLeader = 1
+            OR (:isClient = 1 AND t.client_visible = 1)
+            OR (
+              :isClient = 0 AND (
+                t.assignee_id = :userId
+                OR EXISTS (
+                  SELECT 1 FROM task_assignments ta
+                   WHERE ta.task_id = t.id
+                     AND ta.organization_id = t.organization_id
+                     AND ta.assigned_user_id = :userId
+                )
+              )
+            )
+          )
+        ORDER BY t.position ASC, t.updated_at DESC`,
       {
         organizationId: request.auth!.organizationId,
         projectId: projectId ?? null,
-        isClient: request.auth!.role === "client" ? 1 : 0,
+        userId: request.auth!.userId,
+        isLeader: isLeader ? 1 : 0,
+        isClient: isClient ? 1 : 0,
       }
     );
     return { data: rows };
   });
 
+  app.get("/api/v1/tasks/:taskId", { preHandler: [requireAuth] }, async (request) => {
+    const taskId = (request.params as { taskId: string }).taskId;
+    const isLeader = ["owner", "admin", "manager"].includes(request.auth!.role);
+    const isClient = request.auth!.role === "client";
+
+    const rows = await queryRows(
+      `SELECT t.id, t.project_id, t.assignee_id, t.title, t.description, t.status, t.priority, t.estimated_hours, t.due_date, t.updated_at
+         FROM tasks t
+        WHERE t.id = :taskId
+          AND t.organization_id = :organizationId
+          AND (
+            :isLeader = 1
+            OR (:isClient = 1 AND t.client_visible = 1)
+            OR (
+              :isClient = 0 AND (
+                t.assignee_id = :userId
+                OR EXISTS (
+                  SELECT 1 FROM task_assignments ta
+                   WHERE ta.task_id = t.id
+                     AND ta.organization_id = t.organization_id
+                     AND ta.assigned_user_id = :userId
+                )
+              )
+            )
+          )`,
+      {
+        taskId,
+        organizationId: request.auth!.organizationId,
+        userId: request.auth!.userId,
+        isLeader: isLeader ? 1 : 0,
+        isClient: isClient ? 1 : 0,
+      }
+    );
+    if (!rows[0]) {
+      throw new NotFoundError("Task not found or access denied");
+    }
+    return { data: rows[0] };
+  });
+
   app.post(
     "/api/v1/tasks",
-    { preHandler: [requireAuth, requireRole("member")] },
+    { preHandler: [requireAuth, requireRole("manager")] },
     async (request, reply) => {
       const parsed = createTaskSchema.safeParse(request.body);
       if (!parsed.success) {
@@ -321,6 +379,32 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
           clientVisible: parsed.data.clientVisible ? 1 : 0,
         }
       );
+
+      if (parsed.data.assigneeId) {
+        await executeStatement(
+          `INSERT INTO task_assignments (id, organization_id, task_id, assigned_user_id, assigned_by_user_id)
+           VALUES (:id, :organizationId, :taskId, :assignedUserId, :assignedBy)`,
+          {
+            id: generateId(),
+            organizationId: request.auth!.organizationId,
+            taskId: id,
+            assignedUserId: parsed.data.assigneeId,
+            assignedBy: request.auth!.userId,
+          }
+        );
+        await executeStatement(
+          `INSERT INTO notifications (id, organization_id, user_id, title, body, link_url)
+           VALUES (:id, :organizationId, :userId, :title, :body, '/tasks')`,
+          {
+            id: generateId(),
+            organizationId: request.auth!.organizationId,
+            userId: parsed.data.assigneeId,
+            title: "New task assigned",
+            body: `You were assigned "${parsed.data.title}" (${parsed.data.priority} priority).`,
+          }
+        );
+      }
+
       return reply.status(201).send({ id, ...parsed.data });
     }
   );
