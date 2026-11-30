@@ -15,6 +15,7 @@ node_modules
 *.tsbuildinfo
 
 # Oracle / OCI Secrets & Wallets (NEVER commit)
+backend/dist/
 backend/.env
 backend/.env.*
 !backend/.env.example
