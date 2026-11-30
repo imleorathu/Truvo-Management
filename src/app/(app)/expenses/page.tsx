@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { PageHeading } from "@/components/page-heading";
-import { Button, Card, EmptyState, FieldLabel, Input, Select, StatusPill } from "@/components/ui";
+import { Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill } from "@/components/ui";
 import { createExpense, deleteExpense } from "@/lib/actions";
 import { Trash2 } from "lucide-react";
 
@@ -60,7 +60,7 @@ export default async function ExpensesPage() {
           <div><FieldLabel>Amount (LKR) *</FieldLabel><Input name="amount" type="number" step="0.01" required placeholder="25000" /></div>
           <div><FieldLabel>Date *</FieldLabel><Input name="incurred_on" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></div>
           <div className="flex justify-end md:col-span-3">
-            <Button type="submit">Save Expense</Button>
+            <ParticleButton type="submit" pendingLabel="Saving..." successLabel="Saved">Save Expense</ParticleButton>
           </div>
         </form>
       </Card>

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { AlertTriangle, Search, Trash2, Users, X } from "lucide-react";
 import { toast } from "sonner";
-import { Button, Card, FieldLabel, Input, StatusPill } from "@/components/ui";
+import { Button, Card, FieldLabel, Input, ParticleButton, StatusPill } from "@/components/ui";
 import { evaluateDeleteUserPermission } from "../delete-user-rules";
 
 export interface ManagedUserRow {
@@ -257,9 +257,15 @@ export function UserManagementTable({
                               )
                             )}
                           </select>
-                          <Button size="sm" variant="outline" type="submit">
+                          <ParticleButton
+                            size="sm"
+                            variant="outline"
+                            type="submit"
+                            pendingLabel="Updating..."
+                            successLabel="Updated"
+                          >
                             Update
-                          </Button>
+                          </ParticleButton>
                         </form>
                       ) : (
                         <StatusPill value={m.role} />

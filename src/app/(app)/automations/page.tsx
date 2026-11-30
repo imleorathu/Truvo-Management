@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { PageHeading } from "@/components/page-heading";
-import { Button, Card, EmptyState, FieldLabel, Input, Select, StatusPill } from "@/components/ui";
+import { Button, Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill } from "@/components/ui";
 import { createAutomation, deleteAutomation, testRunAutomation, toggleAutomation } from "@/lib/actions";
 import { Play, Power, Trash2, Workflow } from "lucide-react";
 import { format } from "date-fns";
@@ -77,7 +77,7 @@ export default async function AutomationsPage() {
             </Select>
           </div>
           <div className="flex justify-end md:col-span-4">
-            <Button type="submit">Save Automation Rule</Button>
+            <ParticleButton type="submit" pendingLabel="Saving..." successLabel="Saved">Save Automation Rule</ParticleButton>
           </div>
         </form>
       </Card>

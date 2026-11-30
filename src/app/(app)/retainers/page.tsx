@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { PageHeading } from "@/components/page-heading";
-import { Button, Card, EmptyState, FieldLabel, Input, Select, StatusPill, Textarea } from "@/components/ui";
+import { Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea } from "@/components/ui";
 import { addClientService, updateRetainerStatus } from "@/lib/actions";
 
 export default async function RetainersPage() {
@@ -67,7 +67,7 @@ export default async function RetainersPage() {
             <div><FieldLabel>Renewal Date</FieldLabel><Input name="renewal_date" type="date" /></div>
             <div><FieldLabel>Additional Charges (LKR)</FieldLabel><Input name="additional_charges" type="number" step="0.01" defaultValue="0" /></div>
             <div className="md:col-span-3"><FieldLabel>Included Deliverables</FieldLabel><Textarea name="deliverables_summary" rows={2} placeholder="16 static designs, 6 reels, ad campaign management, monthly analytics report" /></div>
-            <div className="flex justify-end md:col-span-3"><Button type="submit">Save Retainer</Button></div>
+            <div className="flex justify-end md:col-span-3"><ParticleButton type="submit" pendingLabel="Saving..." successLabel="Saved">Save Retainer</ParticleButton></div>
           </form>
         )}
       </Card>

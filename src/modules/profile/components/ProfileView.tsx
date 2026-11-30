@@ -4,7 +4,7 @@ import { useState } from "react";
 import { format } from "date-fns";
 import { KeyRound, Moon, Sun, User } from "lucide-react";
 import { toast } from "sonner";
-import { Button, Card, FieldLabel, Input, Select, StatusPill } from "@/components/ui";
+import { Button, Card, FieldLabel, Input, ParticleButton, Select, StatusPill } from "@/components/ui";
 import { StatCard } from "@/components/stat-card";
 import { useTheme } from "@/hooks";
 import { createClient } from "@/services/supabase/client";
@@ -183,9 +183,15 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
               />
             </div>
             <div className="flex justify-end md:col-span-2">
-              <Button type="submit" size="sm" disabled={savingProfile}>
-                {savingProfile ? "Saving..." : "Save profile"}
-              </Button>
+              <ParticleButton
+                type="submit"
+                size="sm"
+                disabled={savingProfile}
+                pendingLabel="Saving..."
+                successLabel="Saved"
+              >
+                Save profile
+              </ParticleButton>
             </div>
           </form>
         </Card>
@@ -244,9 +250,16 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
                   placeholder="Repeat new password"
                 />
               </div>
-              <Button type="submit" size="sm" disabled={savingPassword} className="w-full">
-                {savingPassword ? "Updating..." : "Update password"}
-              </Button>
+              <ParticleButton
+                type="submit"
+                size="sm"
+                disabled={savingPassword}
+                pendingLabel="Updating..."
+                successLabel="Updated"
+                className="w-full"
+              >
+                Update password
+              </ParticleButton>
             </form>
           </Card>
         </div>

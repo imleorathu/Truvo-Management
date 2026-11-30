@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { PageHeading } from "@/components/page-heading";
-import { Button, Card, FieldLabel, Input, StatusPill } from "@/components/ui";
+import { Card, FieldLabel, Input, ParticleButton, StatusPill } from "@/components/ui";
 import { saveIntegrationConfig } from "@/lib/actions";
 import { Plug } from "lucide-react";
 
@@ -75,9 +75,9 @@ export default async function IntegrationsPage() {
                   />
                 </div>
                 {isAdmin && (
-                  <Button size="sm" variant="outline" type="submit">
+                  <ParticleButton size="sm" variant="outline" type="submit" pendingLabel="Saving..." successLabel="Saved">
                     Save Configuration
-                  </Button>
+                  </ParticleButton>
                 )}
               </form>
             </Card>

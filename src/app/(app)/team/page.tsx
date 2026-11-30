@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext, requireInternalAccess } from "@/services/supabase/workspace";
 import { PageHeading } from "@/components/page-heading";
-import { Button, Card, FieldLabel, Input, Select, StatusPill, Textarea } from "@/components/ui";
+import { Button, Card, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea } from "@/components/ui";
 import { InviteMemberForm } from "@/components/invite-member-form";
 import { createLeaveRequest, updateLeaveStatus, updateMyProfile } from "@/lib/actions";
 
@@ -130,7 +130,7 @@ export default async function TeamPage() {
               <Input name="skills" defaultValue={(myProfile?.skills ?? []).join(", ")} placeholder="Brand Design, Meta Ads, Video Editing" />
             </div>
             <div className="flex justify-end sm:col-span-2">
-              <Button type="submit">Save Profile</Button>
+              <ParticleButton type="submit" pendingLabel="Saving..." successLabel="Saved">Save Profile</ParticleButton>
             </div>
           </form>
         </Card>

@@ -18,6 +18,7 @@ import {
   Select,
   StatusPill,
   Textarea,
+  ParticleButton,
 } from "@/components/ui";
 import { ConfirmDialog, EmptyState } from "@/components/shared";
 import { SegmentedControl } from "@/components/apple/segmented-control";
@@ -187,9 +188,9 @@ export function ProjectsView({
               <Button type="button" variant="outline" onClick={() => setShowTemplate(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy}>
+              <ParticleButton type="submit" disabled={busy} pendingLabel="Saving..." successLabel="Saved">
                 Save template
-              </Button>
+              </ParticleButton>
             </div>
           </form>
         </Card>

@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Database, KeyRound, Moon, Palette, Plug, ShieldCheck, Sun, Users } from "lucide-react";
 import { toast } from "sonner";
-import { Button, Card, FieldLabel, Input, StatusPill } from "@/components/ui";
+import { Button, Card, FieldLabel, Input, ParticleButton, StatusPill } from "@/components/ui";
 import { SegmentedControl } from "@/components/apple/segmented-control";
 import { TruvoLogo } from "@/components/brand/truvo-logo";
 import { useTheme } from "@/hooks";
@@ -66,9 +66,15 @@ export function SettingsView({ data }: { data: SettingsPageData }) {
                 <StatusPill value={data.role} />
               </div>
               {data.isAdmin ? (
-                <Button type="submit" size="sm" disabled={saving}>
-                  {saving ? "Saving..." : "Save workspace settings"}
-                </Button>
+                <ParticleButton
+                  type="submit"
+                  size="sm"
+                  disabled={saving}
+                  pendingLabel="Saving..."
+                  successLabel="Saved"
+                >
+                  Save workspace settings
+                </ParticleButton>
               ) : (
                 <p className="text-[12px] text-muted">
                   Only workspace owners and admins can modify organization settings.

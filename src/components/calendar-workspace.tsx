@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { createCalendarEvent, deleteCalendarEvent } from "@/lib/actions";
-import { Button, Card, FieldLabel, Input, Select, StatusPill, Textarea, cn } from "@/components/ui";
+import { Button, Card, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea, cn } from "@/components/ui";
 import { SegmentedControl } from "@/components/apple/segmented-control";
 import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 import {
@@ -179,7 +179,7 @@ export function CalendarWorkspace({
             <div className="md:col-span-2"><FieldLabel>Agenda / Notes</FieldLabel><Textarea name="description" rows={1} placeholder="Meeting link or agenda..." /></div>
             <div className="flex justify-end gap-2 md:col-span-3">
               <Button type="button" variant="outline" onClick={() => setShowCreate(false)}>Cancel</Button>
-              <Button type="submit">Save Event</Button>
+              <ParticleButton type="submit" pendingLabel="Saving..." successLabel="Saved">Save Event</ParticleButton>
             </div>
           </form>
         </Card>

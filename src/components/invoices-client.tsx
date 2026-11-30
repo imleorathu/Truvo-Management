@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { createInvoice, recordPayment, updateInvoiceStatus } from "@/lib/actions";
-import { Button, Card, EmptyState, FieldLabel, Input, Select, StatusPill, Textarea } from "@/components/ui";
+import { Button, Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea } from "@/components/ui";
 import { Plus, Printer, CreditCard, X } from "lucide-react";
 import { toast } from "sonner";
 import { TruvoLogo } from "@/components/brand/truvo-logo";
@@ -206,7 +206,7 @@ export function InvoicesClient({
               </div>
               <div><FieldLabel>Reference</FieldLabel><Input name="reference" placeholder="Bank slip / transaction ID" /></div>
               <div><FieldLabel>Payment Date</FieldLabel><Input name="paid_at" type="date" defaultValue={new Date().toISOString().slice(0, 10)} /></div>
-              <Button type="submit" className="w-full">Save Payment</Button>
+              <ParticleButton type="submit" className="w-full" pendingLabel="Saving..." successLabel="Saved">Save Payment</ParticleButton>
             </form>
           </Card>
         </div>

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { PageHeading } from "@/components/page-heading";
-import { Button, Card, FieldLabel, Input, Select, StatusPill, Textarea, cn } from "@/components/ui";
+import { Button, Card, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea, cn } from "@/components/ui";
 import {
   addClientCommunication,
   addClientContact,
@@ -156,7 +156,7 @@ export default async function ClientDetailPage({
                 <Textarea name="notes" rows={3} defaultValue={client.notes ?? ""} />
               </div>
               <div className="flex justify-end md:col-span-2">
-                <Button type="submit">Update Client</Button>
+                <ParticleButton type="submit" pendingLabel="Updating..." successLabel="Updated">Update Client</ParticleButton>
               </div>
             </form>
           </Card>
@@ -262,7 +262,7 @@ export default async function ClientDetailPage({
                 <Input name="renewal_date" type="date" />
               </div>
               <Textarea name="deliverables_summary" rows={3} placeholder="Included deliverables (e.g. 12 posts, 4 reels, monthly report)" />
-              <Button type="submit" className="w-full">Save Package</Button>
+              <ParticleButton type="submit" className="w-full" pendingLabel="Saving..." successLabel="Saved">Save Package</ParticleButton>
             </form>
           </Card>
         </div>
@@ -321,7 +321,7 @@ export default async function ClientDetailPage({
               </Select>
               <Input name="subject" required placeholder="Subject" />
               <Textarea name="summary" required rows={4} placeholder="Meeting notes, action items, decisions..." />
-              <Button type="submit" className="w-full">Save Log</Button>
+              <ParticleButton type="submit" className="w-full" pendingLabel="Saving..." successLabel="Saved">Save Log</ParticleButton>
             </form>
           </Card>
         </div>

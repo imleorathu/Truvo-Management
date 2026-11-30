@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { PageHeading } from "@/components/page-heading";
-import { Button, Card, EmptyState, FieldLabel, Input, Select, StatusPill, Textarea } from "@/components/ui";
+import { Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea } from "@/components/ui";
 import { createContentItem, deleteContentItem, updateContentStatus } from "@/lib/actions";
 import { CalendarRange, Palette, Trash2 } from "lucide-react";
 
@@ -128,7 +128,7 @@ export default async function CreativeStudioPage() {
             <Textarea name="hashtags" rows={2} placeholder="#TRUVO #DigitalAgency #Branding" />
           </div>
           <div className="flex justify-end md:col-span-3">
-            <Button type="submit">Save Deliverable</Button>
+            <ParticleButton type="submit" pendingLabel="Saving..." successLabel="Saved">Save Deliverable</ParticleButton>
           </div>
         </form>
       </details>

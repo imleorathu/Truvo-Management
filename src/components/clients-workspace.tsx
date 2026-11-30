@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { createClientRecord, deleteClientRecord } from "@/lib/actions";
-import { Button, Card, EmptyState, FieldLabel, Input, Select, StatusPill, Textarea } from "@/components/ui";
+import { Button, Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea } from "@/components/ui";
 import { SegmentedControl } from "@/components/apple/segmented-control";
 import { ArrowUpRight, Plus, Search, Trash2, Building2 } from "lucide-react";
 import { toast } from "sonner";
@@ -188,9 +188,9 @@ export function ClientsWorkspace({
               <Button type="button" variant="outline" onClick={() => setShowCreate(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy}>
-                {busy ? "Saving..." : "Save Client"}
-              </Button>
+              <ParticleButton type="submit" disabled={busy} pendingLabel="Saving..." successLabel="Saved">
+                Save Client
+              </ParticleButton>
             </div>
           </form>
         </Card>
