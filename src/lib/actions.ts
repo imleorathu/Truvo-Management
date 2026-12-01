@@ -273,9 +273,35 @@ export async function addClientCommunication(clientId: string, formData: FormDat
 // ==========================================
 export async function createProject(formData: FormData) {
   const ctx = await getWorkspaceContext();
+  if (!ctx.permissions.includes("projects.create")) {
+    throw new Error("You do not have permission to create projects.");
+  }
   const supabase = await createClient();
   const title = str(formData, "title");
   if (!title) throw new Error("Project title is required.");
+
+  const managerId = optStr(formData, "manager_id") ?? ctx.user.id;
+  const requestedMemberIds = formData
+    .getAll("member_ids")
+    .map((v) => String(v).trim())
+    .filter(Boolean);
+
+  // Validate every submitted member_id belongs to the same organization (non-client)
+  const candidateIds = Array.from(
+    new Set([ctx.user.id, managerId, ...requestedMemberIds])
+  );
+  const { data: validMembers } = await supabase
+    .from("memberships")
+    .select("user_id, role")
+    .eq("organization_id", ctx.organizationId)
+    .in("user_id", candidateIds);
+
+  const validInternalIds = new Set(
+    (validMembers ?? [])
+      .filter((m) => m.role !== "client")
+      .map((m) => String(m.user_id))
+  );
+  validInternalIds.add(ctx.user.id);
 
   const { data, error } = await supabase
     .from("projects")
@@ -285,17 +311,47 @@ export async function createProject(formData: FormData) {
       description: optStr(formData, "description"),
       client_id: optStr(formData, "client_id"),
       department_id: optStr(formData, "department_id"),
-      manager_id: optStr(formData, "manager_id") ?? ctx.user.id,
+      manager_id: validInternalIds.has(managerId) ? managerId : ctx.user.id,
       status: str(formData, "status") || "planning",
       priority: str(formData, "priority") || "medium",
       start_date: optStr(formData, "start_date"),
       due_date: optStr(formData, "due_date"),
-      budget: optNum(formData, "budget"),
+      budget: ctx.permissions.includes("projects.financials.view")
+        ? optNum(formData, "budget")
+        : null,
       created_by: ctx.user.id,
     })
     .select("id")
     .single();
   if (error) throw new Error(error.message);
+
+  // Transactionally assign creator, project manager, and all validated selected members
+  const memberRows = Array.from(validInternalIds).map((uid) => ({
+    organization_id: ctx.organizationId,
+    project_id: data.id,
+    user_id: uid,
+    project_role:
+      uid === managerId || uid === ctx.user.id
+        ? "project_manager"
+        : "contributor",
+    added_by: ctx.user.id,
+    status: "active",
+  }));
+
+  if (memberRows.length > 0) {
+    const { error: memberError } = await supabase
+      .from("project_members")
+      .upsert(memberRows, { onConflict: "project_id,user_id" });
+    if (memberError) {
+      // Roll back project creation if membership assignment fails
+      await supabase
+        .from("projects")
+        .delete()
+        .eq("id", data.id)
+        .eq("organization_id", ctx.organizationId);
+      throw new Error("Unable to assign project members. Please try again.");
+    }
+  }
 
   // If created from template, instantiate default tasks
   const templateId = optStr(formData, "template_id");

@@ -28,6 +28,8 @@ export default async function ProjectsPage({
         departments={data.departments}
         members={data.members}
         templates={data.templates}
+        canCreateProject={data.canCreateProject}
+        canViewFinancials={data.canViewFinancials}
         openNewDefault={sp.new === "1"}
       />
     </div>

@@ -19,6 +19,7 @@ import {
   StatusPill,
   Textarea,
   ParticleButton,
+  UserAvatar,
 } from "@/components/ui";
 import { ConfirmDialog, EmptyState } from "@/components/shared";
 import { SegmentedControl } from "@/components/apple/segmented-control";
@@ -26,6 +27,7 @@ import {
   Archive,
   ArrowUpRight,
   CalendarDays,
+  Check,
   Copy,
   GanttChart,
   LayoutGrid,
@@ -34,6 +36,7 @@ import {
   Search,
   Table2,
   Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { differenceInDays } from "date-fns";
@@ -59,6 +62,8 @@ export function ProjectsView({
   departments,
   members,
   templates,
+  canCreateProject = true,
+  canViewFinancials = false,
   openNewDefault = false,
 }: {
   projects: ProjectRecord[];
@@ -66,6 +71,8 @@ export function ProjectsView({
   departments: ProjectOption[];
   members: ProjectOption[];
   templates: ProjectTemplateRecord[];
+  canCreateProject?: boolean;
+  canViewFinancials?: boolean;
   openNewDefault?: boolean;
 }) {
   const {
@@ -79,24 +86,52 @@ export function ProjectsView({
     filteredProjects: filtered,
   } = useProjectFilters(projects, clients);
 
-  const [showCreate, setShowCreate] = useState(openNewDefault);
+  const [showCreate, setShowCreate] = useState(openNewDefault && canCreateProject);
   const [showTemplate, setShowTemplate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProjectRecord | null>(null);
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [memberSearch, setMemberSearch] = useState("");
+
+  const filteredAssignableMembers = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return members;
+    return members.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        (m.role ?? "").toLowerCase().includes(q) ||
+        (m.departmentName ?? "").toLowerCase().includes(q)
+    );
+  }, [members, memberSearch]);
+
+  function toggleMemberSelection(id: string) {
+    setSelectedMemberIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
 
   const deptMap = useMemo(
     () => Object.fromEntries(departments.map((d) => [d.id, d.name])),
     [departments]
   );
 
-  async function handleCreate(formData: FormData) {
+  async function handleCreateSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const formData = new FormData(e.currentTarget);
     setBusy(true);
     try {
       await createProject(formData);
-      toast.success("Project created.");
+      toast.success("Project Created Successfully.");
+      setSelectedMemberIds([]);
+      setMemberSearch("");
       setShowCreate(false);
-    } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : "Could not create project.");
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Unable to Create Project. Please Try Again."
+      );
     } finally {
       setBusy(false);
     }
@@ -197,10 +232,10 @@ export function ProjectsView({
         </Card>
       )}
 
-      {showCreate && (
+      {showCreate && canCreateProject && (
         <Card className="p-6">
           <h2 className="text-sm font-medium text-ink">Create project</h2>
-          <form action={handleCreate} className="mt-4 grid gap-4 md:grid-cols-3">
+          <form onSubmit={handleCreateSubmit} className="mt-4 grid gap-4 md:grid-cols-3">
             <div>
               <FieldLabel>Project title *</FieldLabel>
               <Input name="title" required placeholder="e.g. Q4 Brand Refresh" />
@@ -265,10 +300,101 @@ export function ProjectsView({
               <FieldLabel>End / due date</FieldLabel>
               <Input name="due_date" type="date" />
             </div>
-            <div>
-              <FieldLabel>Budget (LKR)</FieldLabel>
-              <Input name="budget" type="number" step="0.01" placeholder="500000" />
+            {canViewFinancials && (
+              <div>
+                <FieldLabel>Budget (LKR)</FieldLabel>
+                <Input name="budget" type="number" step="0.01" placeholder="500000" />
+              </div>
+            )}
+
+            {/* Assign Project Members (Searchable Multi-Select) */}
+            <div className="md:col-span-3 rounded-[10px] border border-line bg-surface-muted/40 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <FieldLabel>Assign Project Members</FieldLabel>
+                  <p className="text-[11px] text-muted">
+                    Only selected members (plus the Project Manager and Owner/Admin) will see this project.
+                  </p>
+                </div>
+                <span className="font-mono text-[11px] text-brand">
+                  {selectedMemberIds.length} selected
+                </span>
+              </div>
+
+              {selectedMemberIds.map((uid) => (
+                <input key={uid} type="hidden" name="member_ids" value={uid} />
+              ))}
+
+              {selectedMemberIds.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {selectedMemberIds.map((uid) => {
+                    const m = members.find((item) => item.id === uid);
+                    if (!m) return null;
+                    return (
+                      <span
+                        key={uid}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand/[0.08] py-1 pl-1.5 pr-2.5 text-[12px] font-medium text-ink"
+                      >
+                        <UserAvatar src={m.avatarUrl} name={m.name} size="xs" />
+                        <span>{m.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => toggleMemberSelection(uid)}
+                          aria-label={`Remove ${m.name}`}
+                          className="rounded-full p-0.5 text-muted hover:text-ink"
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="relative mt-3">
+                <Search
+                  size={14}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+                />
+                <Input
+                  value={memberSearch}
+                  onChange={(e) => setMemberSearch(e.target.value)}
+                  placeholder="Search team members by name, role, or department..."
+                  className="h-9 pl-9 text-xs"
+                />
+              </div>
+
+              <div className="mt-2.5 grid max-h-44 gap-1.5 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+                {filteredAssignableMembers.map((m) => {
+                  const isSelected = selectedMemberIds.includes(m.id);
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => toggleMemberSelection(m.id)}
+                      className={`flex items-center justify-between gap-2 rounded-[8px] border px-2.5 py-2 text-left text-[12px] transition-colors ${
+                        isSelected
+                          ? "border-brand bg-brand/[0.08] text-ink"
+                          : "border-line bg-surface text-ink hover:border-brand/40"
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <UserAvatar src={m.avatarUrl} name={m.name} size="xs" />
+                        <div className="min-w-0">
+                          <div className="truncate font-medium">{m.name}</div>
+                          <div className="truncate text-[10px] capitalize text-muted">
+                            {(m.role ?? "member").replaceAll("_", " ")}
+                            {m.departmentName ? ` · ${m.departmentName}` : ""}
+                          </div>
+                        </div>
+                      </div>
+                      {isSelected && <Check size={14} className="shrink-0 text-brand" />}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+
             {templates.length > 0 && (
               <div className="md:col-span-3">
                 <FieldLabel>Start from template (optional)</FieldLabel>
@@ -287,11 +413,16 @@ export function ProjectsView({
               <Textarea name="description" rows={2} placeholder="Scope, key deliverables, KPIs..." />
             </div>
             <div className="flex justify-end gap-2 md:col-span-3">
-              <Button type="button" variant="outline" onClick={() => setShowCreate(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setShowCreate(false)}
+              >
                 Cancel
               </Button>
-              <Button type="submit" loading={busy} loadingText="Creating project...">
-                Create project
+              <Button type="submit" loading={busy} loadingText="Creating Project...">
+                Create Project
               </Button>
             </div>
           </form>

@@ -15,6 +15,10 @@ export type Permission =
   | "projects.edit"
   | "projects.delete"
   | "projects.manage"
+  | "projects.financials.view"
+  | "projects.financials.create"
+  | "projects.financials.edit"
+  | "projects.financials.manage"
   // Clients
   | "clients.view"
   | "clients.manage"
@@ -132,6 +136,10 @@ const FULL_PERMISSIONS: Permission[] = [
   "projects.edit",
   "projects.delete",
   "projects.manage",
+  "projects.financials.view",
+  "projects.financials.create",
+  "projects.financials.edit",
+  "projects.financials.manage",
   "clients.view",
   "clients.manage",
   "tasks.view",

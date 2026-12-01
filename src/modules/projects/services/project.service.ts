@@ -1,7 +1,10 @@
 import { createClient } from "@/services/supabase/server";
+import { hasPermission } from "@/lib/rbac/permissions";
 import type { WorkspaceContext } from "@/types";
 import type {
   ProjectDetailData,
+  ProjectMemberRecord,
+  ProjectOption,
   ProjectRecord,
   ProjectsPageData,
   ProjectTemplateRecord,
@@ -10,15 +13,147 @@ import type {
 type MemberJoin = {
   user_id: string;
   role: string;
-  profiles: { full_name: string | null } | null;
+  profiles: {
+    full_name: string | null;
+    avatar_url: string | null;
+    department_id: string | null;
+  } | null;
 };
+
+/**
+ * Authoritative project visibility predicate enforced on the backend for both
+ * `/projects` listing and direct `/projects/[id]` URL access.
+ */
+export function canUserAccessProject(params: {
+  role: string;
+  userId: string;
+  userDepartmentId: string | null;
+  project: {
+    id: string;
+    manager_id: string | null;
+    created_by?: string | null;
+    department_id: string | null;
+    client_id: string | null;
+  };
+  memberProjectIds: ReadonlySet<string>;
+  taskProjectIds: ReadonlySet<string>;
+  clientIds: ReadonlySet<string>;
+}): boolean {
+  const {
+    role,
+    userId,
+    userDepartmentId,
+    project,
+    memberProjectIds,
+    taskProjectIds,
+    clientIds,
+  } = params;
+
+  if (role === "owner" || role === "admin") return true;
+
+  if (role === "client") {
+    return Boolean(project.client_id && clientIds.has(project.client_id));
+  }
+
+  if (
+    project.manager_id === userId ||
+    project.created_by === userId ||
+    memberProjectIds.has(project.id)
+  ) {
+    return true;
+  }
+
+  if (role === "department_manager") {
+    return Boolean(
+      userDepartmentId && project.department_id === userDepartmentId
+    );
+  }
+
+  if (role === "account_manager") {
+    return Boolean(project.client_id && clientIds.has(project.client_id));
+  }
+
+  if (role === "member" || role === "freelancer") {
+    return taskProjectIds.has(project.id);
+  }
+
+  return false;
+}
+
+async function loadUserProjectAccessScope(
+  ctx: WorkspaceContext
+): Promise<{
+  userDepartmentId: string | null;
+  memberProjectIds: Set<string>;
+  taskProjectIds: Set<string>;
+  clientIds: Set<string>;
+}> {
+  const supabase = await createClient();
+
+  const [myProfileRes, myProjectMembersRes, myTasksRes, clientLinksRes] =
+    await Promise.all([
+      supabase
+        .from("profiles")
+        .select("department_id")
+        .eq("id", ctx.user.id)
+        .maybeSingle(),
+      supabase
+        .from("project_members")
+        .select("project_id")
+        .eq("organization_id", ctx.organizationId)
+        .eq("user_id", ctx.user.id),
+      supabase
+        .from("tasks")
+        .select("project_id")
+        .eq("organization_id", ctx.organizationId)
+        .or(`assignee_id.eq.${ctx.user.id},reviewer_id.eq.${ctx.user.id}`)
+        .limit(300),
+      ctx.role === "client"
+        ? supabase
+            .from("client_users")
+            .select("client_id")
+            .eq("user_id", ctx.user.id)
+        : ctx.role === "account_manager"
+        ? supabase
+            .from("clients")
+            .select("id")
+            .eq("organization_id", ctx.organizationId)
+            .eq("account_manager_id", ctx.user.id)
+        : Promise.resolve({ data: [] }),
+    ]);
+
+  const userDepartmentId =
+    (myProfileRes.data as { department_id?: string | null } | null)
+      ?.department_id ?? null;
+
+  const memberProjectIds = new Set(
+    (myProjectMembersRes.data ?? []).map((r) => String(r.project_id))
+  );
+  const taskProjectIds = new Set(
+    (myTasksRes.data ?? [])
+      .filter((r) => Boolean(r.project_id))
+      .map((r) => String(r.project_id))
+  );
+  const clientIds = new Set(
+    ((clientLinksRes.data ?? []) as Array<{ client_id?: string; id?: string }>)
+      .map((r) => String(r.client_id ?? r.id ?? ""))
+      .filter(Boolean)
+  );
+
+  return { userDepartmentId, memberProjectIds, taskProjectIds, clientIds };
+}
 
 export async function getProjectsPageData(
   ctx: WorkspaceContext
 ): Promise<ProjectsPageData> {
   const supabase = await createClient();
+  const canViewFinancials = hasPermission(
+    ctx.permissions,
+    "projects.financials.view"
+  );
+  const canCreateProject = hasPermission(ctx.permissions, "projects.create");
 
-  const [projectsRes, clientsRes, deptsRes, membersRes, templatesRes] =
+  const [projectsRes, clientsRes, deptsRes, membersRes, templatesRes, scope] =
     await Promise.all([
       supabase
         .from("projects")
@@ -40,7 +175,7 @@ export async function getProjectsPageData(
         .limit(100),
       supabase
         .from("memberships")
-        .select("user_id, role, profiles(full_name)")
+        .select("user_id, role, profiles(full_name, avatar_url, department_id)")
         .eq("organization_id", ctx.organizationId)
         .limit(200),
       supabase
@@ -48,21 +183,50 @@ export async function getProjectsPageData(
         .select("id, name, default_tasks")
         .eq("organization_id", ctx.organizationId)
         .limit(50),
+      loadUserProjectAccessScope(ctx),
     ]);
 
-  const members = ((membersRes.data ?? []) as unknown as MemberJoin[])
+  const deptMap = new Map<string, string>(
+    (deptsRes.data ?? []).map((d) => [String(d.id), String(d.name)])
+  );
+
+  const members: ProjectOption[] = (
+    (membersRes.data ?? []) as unknown as MemberJoin[]
+  )
     .filter((m) => m.role !== "client")
     .map((m) => ({
       id: m.user_id,
       name: m.profiles?.full_name ?? "Team member",
+      role: m.role,
+      avatarUrl: m.profiles?.avatar_url ?? null,
+      departmentName: m.profiles?.department_id
+        ? deptMap.get(m.profiles.department_id) ?? null
+        : null,
     }));
 
+  const rawProjects = (projectsRes.data ?? []) as ProjectRecord[];
+  const visibleProjects = rawProjects
+    .filter((p) =>
+      canUserAccessProject({
+        role: ctx.role,
+        userId: ctx.user.id,
+        userDepartmentId: scope.userDepartmentId,
+        project: p,
+        memberProjectIds: scope.memberProjectIds,
+        taskProjectIds: scope.taskProjectIds,
+        clientIds: scope.clientIds,
+      })
+    )
+    .map((p) => (canViewFinancials ? p : { ...p, budget: null }));
+
   return {
-    projects: (projectsRes.data ?? []) as ProjectRecord[],
-    clients: (clientsRes.data ?? []) as { id: string; name: string }[],
-    departments: (deptsRes.data ?? []) as { id: string; name: string }[],
+    projects: visibleProjects,
+    clients: (clientsRes.data ?? []) as ProjectOption[],
+    departments: (deptsRes.data ?? []) as ProjectOption[],
     members,
     templates: (templatesRes.data ?? []) as ProjectTemplateRecord[],
+    canCreateProject,
+    canViewFinancials,
   };
 }
 
@@ -72,8 +236,46 @@ export async function getProjectDetailData(
 ): Promise<ProjectDetailData | null> {
   const supabase = await createClient();
 
+  // 1. Load project + verify authorization BEFORE fetching sub-resources
+  const [projectRes, scope] = await Promise.all([
+    supabase
+      .from("projects")
+      .select("*, clients(name)")
+      .eq("id", projectId)
+      .eq("organization_id", ctx.organizationId)
+      .maybeSingle(),
+    loadUserProjectAccessScope(ctx),
+  ]);
+
+  const project = projectRes.data as
+    | (ProjectRecord & { clients?: { name?: string } | null })
+    | null;
+  if (!project) return null;
+
+  const allowed = canUserAccessProject({
+    role: ctx.role,
+    userId: ctx.user.id,
+    userDepartmentId: scope.userDepartmentId,
+    project,
+    memberProjectIds: scope.memberProjectIds,
+    taskProjectIds: scope.taskProjectIds,
+    clientIds: scope.clientIds,
+  });
+  if (!allowed) return null;
+
+  const canViewFinancials = hasPermission(
+    ctx.permissions,
+    "projects.financials.view"
+  );
+  const canManageMembers =
+    hasPermission(ctx.permissions, "projects.manage") ||
+    project.manager_id === ctx.user.id;
+  const canUpdateStatus =
+    hasPermission(ctx.permissions, "projects.edit") ||
+    project.manager_id === ctx.user.id;
+
+  // 2. Load authorized project tabs; NEVER query financial tables unless permitted
   const [
-    projectRes,
     tasksRes,
     milestonesRes,
     filesRes,
@@ -83,12 +285,6 @@ export async function getProjectDetailData(
     invoicesRes,
     expensesRes,
   ] = await Promise.all([
-    supabase
-      .from("projects")
-      .select("*, clients(name)")
-      .eq("id", projectId)
-      .eq("organization_id", ctx.organizationId)
-      .maybeSingle(),
     supabase
       .from("tasks")
       .select("id, title, status, priority, due_date, estimated_hours")
@@ -116,20 +312,32 @@ export async function getProjectDetailData(
       .limit(100),
     supabase
       .from("project_members")
-      .select("id, project_role, profiles(full_name, job_title)")
+      .select(
+        "id, user_id, project_role, created_at, profiles(full_name, job_title, avatar_url)"
+      )
       .eq("project_id", projectId)
+      .order("created_at", { ascending: true })
       .limit(100),
     supabase
       .from("memberships")
-      .select("user_id, role, profiles(full_name)")
+      .select("user_id, role, profiles(full_name, avatar_url, department_id)")
       .eq("organization_id", ctx.organizationId)
       .limit(200),
-    supabase.from("invoices").select("amount").eq("project_id", projectId).limit(200),
-    supabase.from("expenses").select("amount").eq("project_id", projectId).limit(200),
+    canViewFinancials
+      ? supabase
+          .from("invoices")
+          .select("amount")
+          .eq("project_id", projectId)
+          .limit(200)
+      : Promise.resolve({ data: null }),
+    canViewFinancials
+      ? supabase
+          .from("expenses")
+          .select("amount")
+          .eq("project_id", projectId)
+          .limit(200)
+      : Promise.resolve({ data: null }),
   ]);
-
-  const project = projectRes.data;
-  if (!project) return null;
 
   type CommentJoin = {
     id: string;
@@ -139,21 +347,44 @@ export async function getProjectDetailData(
   };
   type ProjectMemberJoin = {
     id: string;
+    user_id: string;
     project_role: string;
-    profiles: { full_name: string | null; job_title: string | null } | null;
+    created_at: string;
+    profiles: {
+      full_name: string | null;
+      job_title: string | null;
+      avatar_url: string | null;
+    } | null;
   };
 
-  const orgMembers = ((orgMembersRes.data ?? []) as unknown as MemberJoin[])
+  const orgMembers: ProjectOption[] = (
+    (orgMembersRes.data ?? []) as unknown as MemberJoin[]
+  )
     .filter((m) => m.role !== "client")
     .map((m) => ({
       id: m.user_id,
       name: m.profiles?.full_name ?? "Team member",
+      role: m.role,
+      avatarUrl: m.profiles?.avatar_url ?? null,
     }));
+
+  const projectMembers: ProjectMemberRecord[] = (
+    (membersRes.data ?? []) as unknown as ProjectMemberJoin[]
+  ).map((pm) => ({
+    id: pm.id,
+    user_id: pm.user_id,
+    project_role: pm.project_role,
+    full_name: pm.profiles?.full_name ?? "Member",
+    job_title: pm.profiles?.job_title ?? null,
+    avatar_url: pm.profiles?.avatar_url ?? null,
+    created_at: pm.created_at,
+  }));
 
   return {
     project: {
-      ...(project as ProjectRecord),
-      client_name: (project.clients as { name?: string } | null)?.name ?? null,
+      ...project,
+      budget: canViewFinancials ? project.budget : null,
+      client_name: project.clients?.name ?? null,
     },
     tasks: (tasksRes.data ?? []) as ProjectDetailData["tasks"],
     milestones: (milestonesRes.data ?? []) as ProjectDetailData["milestones"],
@@ -164,22 +395,22 @@ export async function getProjectDetailData(
       created_at: c.created_at,
       author_name: c.profiles?.full_name ?? "Team member",
     })),
-    projectMembers: (
-      (membersRes.data ?? []) as unknown as ProjectMemberJoin[]
-    ).map((pm) => ({
-      id: pm.id,
-      project_role: pm.project_role,
-      full_name: pm.profiles?.full_name ?? "Member",
-      job_title: pm.profiles?.job_title ?? null,
-    })),
+    projectMembers,
     orgMembers,
-    totalInvoiced: (invoicesRes.data ?? []).reduce(
-      (sum, row) => sum + Number(row.amount ?? 0),
-      0
-    ),
-    totalExpenses: (expensesRes.data ?? []).reduce(
-      (sum, row) => sum + Number(row.amount ?? 0),
-      0
-    ),
+    canViewFinancials,
+    canManageMembers,
+    canUpdateStatus,
+    totalInvoiced: canViewFinancials
+      ? (invoicesRes.data ?? []).reduce(
+          (sum, row) => sum + Number(row.amount ?? 0),
+          0
+        )
+      : null,
+    totalExpenses: canViewFinancials
+      ? (expensesRes.data ?? []).reduce(
+          (sum, row) => sum + Number(row.amount ?? 0),
+          0
+        )
+      : null,
   };
 }

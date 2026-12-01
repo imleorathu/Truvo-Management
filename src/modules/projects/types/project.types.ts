@@ -9,6 +9,7 @@ export type ProjectRecord = {
   client_id: string | null;
   department_id: string | null;
   manager_id: string | null;
+  created_by?: string | null;
   start_date: string | null;
   due_date: string | null;
   budget: number | null;
@@ -16,7 +17,13 @@ export type ProjectRecord = {
   created_at: string;
 };
 
-export type ProjectOption = { id: string; name: string };
+export type ProjectOption = {
+  id: string;
+  name: string;
+  role?: string;
+  avatarUrl?: string | null;
+  departmentName?: string | null;
+};
 
 export type ProjectTemplateRecord = {
   id: string;
@@ -30,6 +37,18 @@ export type ProjectsPageData = {
   departments: ProjectOption[];
   members: ProjectOption[];
   templates: ProjectTemplateRecord[];
+  canCreateProject: boolean;
+  canViewFinancials: boolean;
+};
+
+export type ProjectMemberRecord = {
+  id: string;
+  user_id: string;
+  project_role: string;
+  full_name: string;
+  job_title: string | null;
+  avatar_url: string | null;
+  created_at: string;
 };
 
 export type ProjectDetailData = {
@@ -59,13 +78,11 @@ export type ProjectDetailData = {
     created_at: string;
     author_name: string;
   }[];
-  projectMembers: {
-    id: string;
-    project_role: string;
-    full_name: string;
-    job_title: string | null;
-  }[];
+  projectMembers: ProjectMemberRecord[];
   orgMembers: ProjectOption[];
-  totalInvoiced: number;
-  totalExpenses: number;
+  canViewFinancials: boolean;
+  canManageMembers: boolean;
+  canUpdateStatus: boolean;
+  totalInvoiced: number | null;
+  totalExpenses: number | null;
 };

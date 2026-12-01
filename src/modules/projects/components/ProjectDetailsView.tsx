@@ -1,8 +1,13 @@
+"use client";
+
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, Circle } from "lucide-react";
-import { format } from "date-fns";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, CheckCircle2, Circle, Search, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { PageHeading } from "@/components/page-heading";
 import {
+  Button,
   Card,
   FieldLabel,
   Input,
@@ -10,45 +15,218 @@ import {
   StatusPill,
   SubmitButton,
   Textarea,
+  UserAvatar,
 } from "@/components/ui";
-import { cn } from "@/utils";
+import { cn, formatDateInTz, formatDateTimeInTz, formatNumberStable } from "@/utils";
 import {
   addComment,
   addMilestone,
-  addProjectMember,
   createTask,
   toggleMilestone,
   updateProjectStatus,
 } from "@/lib/actions";
-import type { ProjectDetailData } from "../types/project.types";
+import type { ProjectDetailData, ProjectMemberRecord } from "../types/project.types";
 
-const TABS = [
+const BASE_TABS = [
   ["overview", "Overview"],
   ["tasks", "Tasks"],
   ["timeline", "Milestones and timeline"],
   ["files", "Files"],
   ["discussions", "Discussions"],
   ["team", "Team"],
-  ["financials", "Financials"],
+] as const;
+
+const STATUS_OPTIONS = [
+  "planning",
+  "active",
+  "on_hold",
+  "in_review",
+  "completed",
 ] as const;
 
 export function ProjectDetailsView({
   data,
-  activeTab,
+  activeTab: initialTab,
 }: {
   data: ProjectDetailData;
   activeTab: string;
 }) {
-  const { project, tasks, milestones, files, comments, projectMembers, orgMembers } = data;
+  const router = useRouter();
+  const {
+    project,
+    tasks,
+    milestones,
+    files,
+    comments,
+    orgMembers,
+    canViewFinancials,
+    canManageMembers,
+    canUpdateStatus,
+  } = data;
   const id = project.id;
+
+  const visibleTabs = useMemo(
+    () =>
+      canViewFinancials
+        ? ([...BASE_TABS, ["financials", "Financials"] as const] as const)
+        : BASE_TABS,
+    [canViewFinancials]
+  );
+
+  const safeInitialTab = visibleTabs.some(([k]) => k === initialTab)
+    ? initialTab
+    : "overview";
+
+  // Instant client-side tab state (zero full-page reloads on tab clicks!)
+  const [activeTab, setActiveTab] = useState<string>(safeInitialTab);
+  const [projectStatus, setProjectStatus] = useState<string>(project.status);
+  const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
+
+  // Interactive Team state
+  const [membersList, setMembersList] = useState<ProjectMemberRecord[]>(
+    data.projectMembers
+  );
+  const [memberSearch, setMemberSearch] = useState("");
+  const [selectedUserId, setSelectedUserId] = useState("");
+  const [selectedRole, setSelectedRole] = useState("contributor");
+  const [addingMember, setAddingMember] = useState(false);
+  const [removingUserId, setRemovingUserId] = useState<string | null>(null);
+
+  // Discussions client state
+  const [postingComment, setPostingComment] = useState(false);
+  const [commentBody, setCommentBody] = useState("");
+
   const doneCount = tasks.filter((t) => t.status === "completed").length;
   const progress = tasks.length ? Math.round((doneCount / tasks.length) * 100) : 0;
 
-  async function postProjectComment(formData: FormData) {
-    "use server";
-    const body = String(formData.get("body") ?? "");
-    await addComment("project", id, body, `/projects/${id}?tab=discussions`);
+  function switchTab(nextTab: string) {
+    if (nextTab === "financials" && !canViewFinancials) return;
+    setActiveTab(nextTab);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", nextTab);
+      window.history.replaceState(null, "", url.toString());
+    }
   }
+
+  async function handleStatusChange(nextStatus: string) {
+    if (!canUpdateStatus || updatingStatus || nextStatus === projectStatus) return;
+    const prev = projectStatus;
+    setProjectStatus(nextStatus);
+    setUpdatingStatus(nextStatus);
+    try {
+      await updateProjectStatus(id, nextStatus);
+      toast.success(`Project status updated to ${nextStatus.replaceAll("_", " ")}.`);
+      router.refresh();
+    } catch (err: unknown) {
+      setProjectStatus(prev);
+      toast.error(
+        err instanceof Error ? err.message : "Unable to update project status."
+      );
+    } finally {
+      setUpdatingStatus(null);
+    }
+  }
+
+  async function handlePostComment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!commentBody.trim() || postingComment) return;
+    setPostingComment(true);
+    try {
+      await addComment("project", id, commentBody.trim(), `/projects/${id}`);
+      setCommentBody("");
+      toast.success("Comment posted.");
+      router.refresh();
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Unable to post comment."
+      );
+    } finally {
+      setPostingComment(false);
+    }
+  }
+
+  async function handleAddMember(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedUserId || addingMember) return;
+    setAddingMember(true);
+    try {
+      const res = await fetch(`/api/v1/projects/${id}/members`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: selectedUserId,
+          projectRole: selectedRole,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        error?: string;
+        member?: ProjectMemberRecord;
+      };
+      if (!res.ok || !body.member) {
+        toast.error(body.error ?? "Unable to assign member.");
+        return;
+      }
+      setMembersList((prev) => {
+        const exists = prev.some((m) => m.user_id === body.member!.user_id);
+        return exists
+          ? prev.map((m) =>
+              m.user_id === body.member!.user_id ? body.member! : m
+            )
+          : [...prev, body.member!];
+      });
+      setSelectedUserId("");
+      toast.success(`${body.member.full_name} added to project.`);
+      router.refresh();
+    } catch {
+      toast.error("Unable to assign member. Please try again.");
+    } finally {
+      setAddingMember(false);
+    }
+  }
+
+  async function handleRemoveMember(userId: string, fullName: string) {
+    if (removingUserId) return;
+    setRemovingUserId(userId);
+    try {
+      const res = await fetch(
+        `/api/v1/projects/${id}/members?userId=${encodeURIComponent(userId)}`,
+        { method: "DELETE" }
+      );
+      const body = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        error?: string;
+        openTasksRemaining?: number;
+      };
+      if (!res.ok || !body.success) {
+        toast.error(body.error ?? "Unable to remove member.");
+        return;
+      }
+      setMembersList((prev) => prev.filter((m) => m.user_id !== userId));
+      const warn =
+        body.openTasksRemaining && body.openTasksRemaining > 0
+          ? ` (${body.openTasksRemaining} open task(s) preserved for reassignment)`
+          : "";
+      toast.success(`${fullName} removed from project${warn}.`);
+      router.refresh();
+    } catch {
+      toast.error("Unable to remove member. Please try again.");
+    } finally {
+      setRemovingUserId(null);
+    }
+  }
+
+  const filteredMembers = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return membersList;
+    return membersList.filter(
+      (m) =>
+        m.full_name.toLowerCase().includes(q) ||
+        m.project_role.toLowerCase().includes(q) ||
+        (m.job_title ?? "").toLowerCase().includes(q)
+    );
+  }, [membersList, memberSearch]);
 
   return (
     <div className="space-y-6">
@@ -61,29 +239,39 @@ export function ProjectDetailsView({
 
       <PageHeading
         title={project.title}
-        description={`${project.client_name ?? "Internal project"} · Due ${project.due_date ?? "TBD"}`}
+        description={`${project.client_name ?? "Internal project"} · Due ${
+          project.due_date ? formatDateInTz(project.due_date) : "TBD"
+        }`}
         action={
           <div className="flex items-center gap-2">
             <StatusPill value={project.priority} />
-            <StatusPill value={project.status} />
+            <StatusPill value={projectStatus} />
           </div>
         }
       />
 
-      <div className="flex flex-wrap gap-1.5 rounded-[12px] border border-line bg-surface p-1.5">
-        {TABS.map(([key, label]) => (
-          <Link
+      {/* Instant Client-Side Tab Bar (Financials hidden unless projects.financials.view) */}
+      <div
+        role="tablist"
+        aria-label="Project sections"
+        className="flex flex-wrap gap-1.5 rounded-[12px] border border-line bg-surface p-1.5"
+      >
+        {visibleTabs.map(([key, label]) => (
+          <button
             key={key}
-            href={`/projects/${id}?tab=${key}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === key}
+            onClick={() => switchTab(key)}
             className={cn(
-              "rounded-[8px] px-3.5 py-2 text-[13px] font-medium transition",
+              "rounded-[8px] px-3.5 py-2 text-[13px] font-medium transition-colors",
               activeTab === key
                 ? "bg-brand text-[#080808]"
                 : "text-secondary hover:bg-surface-muted hover:text-ink"
             )}
           >
             {label}
-          </Link>
+          </button>
         ))}
       </div>
 
@@ -102,7 +290,10 @@ export function ProjectDetailsView({
                 </span>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-surface-muted">
-                <div className="h-full rounded-full bg-brand" style={{ width: `${progress}%` }} />
+                <div
+                  className="h-full rounded-full bg-brand transition-all duration-300"
+                  style={{ width: `${progress}%` }}
+                />
               </div>
             </div>
           </Card>
@@ -110,37 +301,48 @@ export function ProjectDetailsView({
           <Card className="p-6">
             <h2 className="text-[15px] font-medium text-ink">Status control</h2>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              {["planning", "active", "on_hold", "in_review", "completed"].map((s) => (
-                <form key={s} action={updateProjectStatus.bind(null, id, s)}>
-                  <SubmitButton
-                    variant={project.status === s ? "primary" : "outline"}
-                    size="sm"
-                    pendingText="Updating..."
-                    className={cn(
-                      "w-full text-[12px] capitalize",
-                      project.status !== s && "bg-surface-muted hover:border-brand"
-                    )}
-                  >
-                    {s.replaceAll("_", " ")}
-                  </SubmitButton>
-                </form>
+              {STATUS_OPTIONS.map((s) => (
+                <Button
+                  key={s}
+                  type="button"
+                  variant={projectStatus === s ? "primary" : "outline"}
+                  size="sm"
+                  disabled={!canUpdateStatus || Boolean(updatingStatus)}
+                  loading={updatingStatus === s}
+                  loadingText="Updating..."
+                  onClick={() => handleStatusChange(s)}
+                  className={cn(
+                    "w-full text-[12px] capitalize",
+                    projectStatus !== s && "bg-surface-muted hover:border-brand"
+                  )}
+                >
+                  {s.replaceAll("_", " ")}
+                </Button>
               ))}
             </div>
             <div className="mt-5 space-y-2 border-t border-line pt-4 text-[13px]">
               <div className="flex justify-between">
                 <span className="text-muted">Start date</span>
-                <span className="font-mono text-[12px] text-ink">{project.start_date ?? "—"}</span>
+                <span className="font-mono text-[12px] text-ink">
+                  {project.start_date ? formatDateInTz(project.start_date) : "—"}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted">Due date</span>
-                <span className="font-mono text-[12px] text-ink">{project.due_date ?? "—"}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted">Budget</span>
                 <span className="font-mono text-[12px] text-ink">
-                  {project.budget ? `LKR ${Number(project.budget).toLocaleString()}` : "—"}
+                  {project.due_date ? formatDateInTz(project.due_date) : "—"}
                 </span>
               </div>
+              {canViewFinancials && (
+                <div className="flex justify-between">
+                  <span className="text-muted">Budget</span>
+                  <span className="font-mono text-[12px] text-ink">
+                    {project.budget
+                      ? `LKR ${formatNumberStable(Number(project.budget))}`
+                      : "—"}
+                  </span>
+                </div>
+              )}
             </div>
           </Card>
         </div>
@@ -158,11 +360,15 @@ export function ProjectDetailsView({
               </div>
             ) : (
               tasks.map((t) => (
-                <div key={t.id} className="flex items-center justify-between gap-3 px-5 py-3.5 text-[13px]">
+                <div
+                  key={t.id}
+                  className="flex items-center justify-between gap-3 px-5 py-3.5 text-[13px]"
+                >
                   <div>
                     <div className="font-medium text-ink">{t.title}</div>
                     <div className="text-[12px] text-muted">
-                      Due {t.due_date ?? "TBD"} · Est. {t.estimated_hours ?? 0}h
+                      Due {t.due_date ? formatDateInTz(t.due_date) : "TBD"} · Est.{" "}
+                      {t.estimated_hours ?? 0}h
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -175,7 +381,9 @@ export function ProjectDetailsView({
           </Card>
 
           <Card className="p-5">
-            <h3 className="text-[14px] font-medium text-ink">Add task to project</h3>
+            <h3 className="text-[14px] font-medium text-ink">
+              Add task to project
+            </h3>
             <form action={createTask} className="mt-4 space-y-3">
               <input type="hidden" name="project_id" value={id} />
               <Input name="title" required placeholder="Task title" />
@@ -208,23 +416,48 @@ export function ProjectDetailsView({
       {activeTab === "timeline" && (
         <div className="grid gap-6 lg:grid-cols-[1.2fr_.8fr]">
           <Card className="divide-y divide-line">
-            <div className="px-5 py-4 text-[14px] font-medium text-ink">Milestones</div>
+            <div className="px-5 py-4 text-[14px] font-medium text-ink">
+              Milestones
+            </div>
             {milestones.length === 0 ? (
-              <div className="p-8 text-center text-[13px] text-muted">No milestones yet.</div>
+              <div className="p-8 text-center text-[13px] text-muted">
+                No milestones yet.
+              </div>
             ) : (
               milestones.map((m) => {
                 const isDone = m.status === "completed";
                 return (
-                  <div key={m.id} className="flex items-center justify-between px-5 py-4">
-                    <form action={toggleMilestone.bind(null, m.id, id, !isDone)} className="flex items-center gap-3">
-                      <button className="text-brand">
-                        {isDone ? <CheckCircle2 size={18} /> : <Circle size={18} className="text-muted" />}
+                  <div
+                    key={m.id}
+                    className="flex items-center justify-between px-5 py-4"
+                  >
+                    <form
+                      action={toggleMilestone.bind(null, m.id, id, !isDone)}
+                      className="flex items-center gap-3"
+                    >
+                      <button
+                        type="submit"
+                        aria-label={`Toggle milestone ${m.title}`}
+                        className="text-brand"
+                      >
+                        {isDone ? (
+                          <CheckCircle2 size={18} />
+                        ) : (
+                          <Circle size={18} className="text-muted" />
+                        )}
                       </button>
                       <div>
-                        <div className={cn("text-[14px] font-medium", isDone ? "line-through text-muted" : "text-ink")}>
+                        <div
+                          className={cn(
+                            "text-[14px] font-medium",
+                            isDone ? "line-through text-muted" : "text-ink"
+                          )}
+                        >
                           {m.title}
                         </div>
-                        <div className="text-[12px] text-muted">Target: {m.due_date ?? "TBD"}</div>
+                        <div className="text-[12px] text-muted">
+                          Target: {m.due_date ? formatDateInTz(m.due_date) : "TBD"}
+                        </div>
                       </div>
                     </form>
                     <StatusPill value={m.status} />
@@ -237,11 +470,15 @@ export function ProjectDetailsView({
             <h3 className="text-[14px] font-medium text-ink">Add milestone</h3>
             <form action={addMilestone.bind(null, id)} className="mt-4 space-y-3">
               <FieldLabel>Milestone title *</FieldLabel>
-              <Input name="title" required placeholder="e.g. Brand strategy sign-off" />
+              <Input
+                name="title"
+                required
+                placeholder="e.g. Brand strategy sign-off"
+              />
               <FieldLabel>Due date</FieldLabel>
               <Input name="due_date" type="date" />
-              <SubmitButton pendingText="Adding milestone..." className="w-full">
-                Add milestone
+              <SubmitButton pendingText="Saving milestone..." className="w-full">
+                Save milestone
               </SubmitButton>
             </form>
           </Card>
@@ -251,7 +488,9 @@ export function ProjectDetailsView({
       {activeTab === "files" && (
         <Card className="divide-y divide-line">
           <div className="flex items-center justify-between px-5 py-4">
-            <span className="text-[14px] font-medium text-ink">Project files ({files.length})</span>
+            <span className="text-[14px] font-medium text-ink">
+              Project files ({files.length})
+            </span>
             <Link href="/files" className="text-[13px] text-brand hover:underline">
               Upload in file manager
             </Link>
@@ -262,9 +501,14 @@ export function ProjectDetailsView({
             </div>
           ) : (
             files.map((f) => (
-              <div key={f.id} className="flex items-center justify-between px-5 py-3.5 text-[13px]">
+              <div
+                key={f.id}
+                className="flex items-center justify-between px-5 py-3.5 text-[13px]"
+              >
                 <span className="font-medium text-ink">{f.file_name}</span>
-                <span className="font-mono text-[12px] text-muted">{f.mime_type ?? "file"}</span>
+                <span className="font-mono text-[12px] text-muted">
+                  {f.mime_type ?? "file"}
+                </span>
               </div>
             ))
           )}
@@ -274,16 +518,20 @@ export function ProjectDetailsView({
       {activeTab === "discussions" && (
         <div className="grid gap-6 lg:grid-cols-[1.25fr_.75fr]">
           <Card className="divide-y divide-line">
-            <div className="px-5 py-4 text-[14px] font-medium text-ink">Project discussions</div>
+            <div className="px-5 py-4 text-[14px] font-medium text-ink">
+              Project discussions
+            </div>
             {comments.length === 0 ? (
-              <div className="p-8 text-center text-[13px] text-muted">Start a project thread.</div>
+              <div className="p-8 text-center text-[13px] text-muted">
+                Start a project thread.
+              </div>
             ) : (
               comments.map((c) => (
                 <div key={c.id} className="px-5 py-4">
                   <div className="flex items-center justify-between text-[12px]">
                     <span className="font-medium text-ink">{c.author_name}</span>
                     <span className="font-mono text-[11px] text-muted">
-                      {format(new Date(c.created_at), "dd MMM yyyy, HH:mm")}
+                      {formatDateTimeInTz(c.created_at)}
                     </span>
                   </div>
                   <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-5 text-secondary">
@@ -295,11 +543,24 @@ export function ProjectDetailsView({
           </Card>
           <Card className="p-5">
             <h3 className="text-[14px] font-medium text-ink">Post update</h3>
-            <form action={postProjectComment} className="mt-4 space-y-3">
-              <Textarea name="body" required rows={4} placeholder="Share progress, blockers, or @mention a teammate..." />
-              <SubmitButton pendingText="Posting comment..." className="w-full">
+            <form onSubmit={handlePostComment} className="mt-4 space-y-3">
+              <Textarea
+                name="body"
+                required
+                rows={4}
+                disabled={postingComment}
+                value={commentBody}
+                onChange={(e) => setCommentBody(e.target.value)}
+                placeholder="Share progress, blockers, or @mention a teammate..."
+              />
+              <Button
+                type="submit"
+                loading={postingComment}
+                loadingText="Posting comment..."
+                className="w-full"
+              >
                 Post comment
-              </SubmitButton>
+              </Button>
             </form>
           </Card>
         </div>
@@ -308,64 +569,137 @@ export function ProjectDetailsView({
       {activeTab === "team" && (
         <div className="grid gap-6 lg:grid-cols-[1.2fr_.8fr]">
           <Card className="divide-y divide-line">
-            <div className="px-5 py-4 text-[14px] font-medium text-ink">Assigned project team</div>
-            {projectMembers.length === 0 ? (
-              <div className="p-8 text-center text-[13px] text-muted">No project members assigned yet.</div>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
+              <span className="text-[14px] font-medium text-ink">
+                Assigned project team ({membersList.length})
+              </span>
+              <div className="relative w-full sm:w-56">
+                <Search
+                  size={13}
+                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"
+                />
+                <Input
+                  value={memberSearch}
+                  onChange={(e) => setMemberSearch(e.target.value)}
+                  placeholder="Filter members..."
+                  className="h-8 pl-8 text-xs"
+                />
+              </div>
+            </div>
+            {filteredMembers.length === 0 ? (
+              <div className="p-8 text-center text-[13px] text-muted">
+                No project members assigned yet.
+              </div>
             ) : (
-              projectMembers.map((pm) => (
-                <div key={pm.id} className="flex items-center justify-between px-5 py-3.5 text-[13px]">
-                  <div>
-                    <div className="font-medium text-ink">{pm.full_name}</div>
-                    <div className="text-[12px] text-muted">{pm.job_title ?? "Agency team"}</div>
+              filteredMembers.map((pm) => (
+                <div
+                  key={pm.id}
+                  className="flex items-center justify-between gap-3 px-5 py-3.5 text-[13px]"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <UserAvatar
+                      src={pm.avatar_url}
+                      name={pm.full_name}
+                      size="md"
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate font-medium text-ink">
+                        {pm.full_name}
+                      </div>
+                      <div className="text-[12px] text-muted">
+                        {pm.job_title ?? "Agency team"} · Added{" "}
+                        {formatDateInTz(pm.created_at)}
+                      </div>
+                    </div>
                   </div>
-                  <StatusPill value={pm.project_role} />
+                  <div className="flex items-center gap-2 shrink-0">
+                    <StatusPill value={pm.project_role} />
+                    {canManageMembers && pm.user_id !== project.manager_id && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        loading={removingUserId === pm.user_id}
+                        loadingText=""
+                        aria-label={`Remove ${pm.full_name} from project`}
+                        title="Remove from project"
+                        onClick={() => handleRemoveMember(pm.user_id, pm.full_name)}
+                        className="h-8 w-8 text-muted hover:text-red-600"
+                      >
+                        <Trash2 size={14} />
+                      </Button>
+                    )}
+                  </div>
                 </div>
               ))
             )}
           </Card>
-          <Card className="p-5">
-            <h3 className="text-[14px] font-medium text-ink">Assign team member</h3>
-            <form action={addProjectMember.bind(null, id)} className="mt-4 space-y-3">
-              <Select name="user_id" required defaultValue="">
-                <option value="" disabled>
-                  Select team member
-                </option>
-                {orgMembers.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
+
+          {canManageMembers && (
+            <Card className="p-5">
+              <h3 className="text-[14px] font-medium text-ink">
+                Assign team member
+              </h3>
+              <form onSubmit={handleAddMember} className="mt-4 space-y-3">
+                <Select
+                  name="user_id"
+                  required
+                  value={selectedUserId}
+                  onChange={(e) => setSelectedUserId(e.target.value)}
+                >
+                  <option value="" disabled>
+                    Select team member
                   </option>
-                ))}
-              </Select>
-              <Input name="project_role" placeholder="Role (e.g. Lead designer, Copywriter)" defaultValue="contributor" />
-              <SubmitButton pendingText="Assigning..." className="w-full">
-                Assign member
-              </SubmitButton>
-            </form>
-          </Card>
+                  {orgMembers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </Select>
+                <Input
+                  name="project_role"
+                  value={selectedRole}
+                  onChange={(e) => setSelectedRole(e.target.value)}
+                  placeholder="Role (e.g. Lead designer, Copywriter)"
+                />
+                <Button
+                  type="submit"
+                  loading={addingMember}
+                  loadingText="Saving member..."
+                  className="w-full"
+                >
+                  Save Project Member
+                </Button>
+              </form>
+            </Card>
+          )}
         </div>
       )}
 
-      {activeTab === "financials" && (
+      {activeTab === "financials" && canViewFinancials && (
         <div className="grid gap-4 md:grid-cols-3">
           <Card className="p-5">
             <div className="text-[12px] text-muted">Project budget</div>
             <div className="mt-2 font-mono text-[24px] font-medium text-ink">
-              LKR {Number(project.budget ?? 0).toLocaleString()}
+              LKR {formatNumberStable(Number(project.budget ?? 0))}
             </div>
           </Card>
           <Card className="p-5">
             <div className="text-[12px] text-muted">Billed (invoices)</div>
             <div className="mt-2 font-mono text-[24px] font-medium text-ink">
-              LKR {data.totalInvoiced.toLocaleString()}
+              LKR {formatNumberStable(data.totalInvoiced ?? 0)}
             </div>
           </Card>
           <Card className="p-5">
             <div className="text-[12px] text-muted">Direct margin</div>
             <div className="mt-2 font-mono text-[24px] font-medium text-brand">
-              LKR {(Number(project.budget ?? 0) - data.totalExpenses).toLocaleString()}
+              LKR{" "}
+              {formatNumberStable(
+                Number(project.budget ?? 0) - (data.totalExpenses ?? 0)
+              )}
             </div>
             <div className="mt-1 text-[12px] text-muted">
-              Expenses: LKR {data.totalExpenses.toLocaleString()}
+              Expenses: LKR {formatNumberStable(data.totalExpenses ?? 0)}
             </div>
           </Card>
         </div>
