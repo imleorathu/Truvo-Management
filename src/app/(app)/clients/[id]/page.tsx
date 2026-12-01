@@ -3,7 +3,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { PageHeading } from "@/components/page-heading";
-import { Button, Card, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea, cn } from "@/components/ui";
+import { Card, FieldLabel, Input, ParticleButton, Select, StatusPill, SubmitButton, Textarea, cn } from "@/components/ui";
 import {
   addClientCommunication,
   addClientContact,
@@ -184,9 +184,9 @@ export default async function ClientDetailPage({
               <Input name="role" placeholder="Job title (e.g. Marketing Director)" />
               <Input name="email" type="email" placeholder="Email" />
               <Input name="phone" placeholder="Phone" />
-              <Button type="submit" size="sm" className="w-full">
+              <SubmitButton size="sm" pendingText="Adding..." className="w-full">
                 Add Contact
-              </Button>
+              </SubmitButton>
             </form>
           </Card>
         </div>

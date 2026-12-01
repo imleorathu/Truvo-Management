@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Instrument_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "sonner";
-import { MotionProvider } from "@/components/motion-provider";
 
 const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
@@ -43,21 +42,19 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="bg-canvas font-sans text-ink antialiased">
-        <MotionProvider>
-          {children}
-          <Toaster
-            position="top-right"
-            toastOptions={{
-              style: {
-                background: "#080808",
-                color: "#F4F4F2",
-                border: "1px solid rgba(244, 244, 242, 0.12)",
-                borderRadius: "10px",
-                boxShadow: "0 8px 24px rgba(8, 8, 8, 0.2)",
-              },
-            }}
-          />
-        </MotionProvider>
+        {children}
+        <Toaster
+          position="top-right"
+          toastOptions={{
+            style: {
+              background: "#080808",
+              color: "#F4F4F2",
+              border: "1px solid rgba(244, 244, 242, 0.12)",
+              borderRadius: "10px",
+              boxShadow: "0 8px 24px rgba(8, 8, 8, 0.2)",
+            },
+          }}
+        />
       </body>
     </html>
   );

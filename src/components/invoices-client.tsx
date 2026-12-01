@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { createInvoice, recordPayment, updateInvoiceStatus } from "@/lib/actions";
-import { Button, Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea } from "@/components/ui";
+import { Button, Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill, SubmitButton, Textarea } from "@/components/ui";
 import { Plus, Printer, CreditCard, X } from "lucide-react";
 import { toast } from "sonner";
 import { TruvoLogo } from "@/components/brand/truvo-logo";
@@ -103,7 +103,7 @@ export function InvoicesClient({
             <div className="md:col-span-3"><FieldLabel>Invoice Line Items / Notes</FieldLabel><Textarea name="notes" rows={2} placeholder="Monthly retainer deliverables, bank transfer details..." /></div>
             <div className="flex justify-end gap-2 md:col-span-3">
               <Button type="button" variant="outline" onClick={() => setShowCreate(false)}>Cancel</Button>
-              <Button type="submit">Issue Invoice</Button>
+              <SubmitButton pendingText="Issuing invoice...">Issue Invoice</SubmitButton>
             </div>
           </form>
         </Card>

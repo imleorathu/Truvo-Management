@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { loginSchema, passwordResetSchema } from "../schemas/auth.schema";
-import { sendPasswordReset, signInWithEmail } from "../services/auth.service";
 import type { AuthMode } from "../types/auth.types";
 
 export function useAuth() {
@@ -40,11 +39,12 @@ export function useAuth() {
     }
     setLoading(true);
     try {
+      const { signInWithEmail } = await import("../services/auth.service");
       await signInWithEmail(parsed.data);
+      toast.success("Signed in — opening workspace...");
       window.location.assign("/dashboard");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Authentication failed.");
-    } finally {
       setLoading(false);
     }
   }
@@ -57,6 +57,7 @@ export function useAuth() {
     }
     setLoading(true);
     try {
+      const { sendPasswordReset } = await import("../services/auth.service");
       await sendPasswordReset(parsed.data);
       toast.success("Password reset email sent.");
       setMode("login");

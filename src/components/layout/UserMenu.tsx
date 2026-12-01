@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, LogOut } from "lucide-react";
 import { signOut } from "@/lib/actions";
+import { SubmitButton } from "@/components/ui";
 import { APPLE_SPRING_SNAPPY } from "@/utils/motion";
 
 export function UserMenu({
@@ -75,9 +76,13 @@ export function UserMenu({
               </Link>
             </div>
             <form action={signOut} className="border-t border-line pt-1">
-              <button className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2 text-[13px] text-secondary hover:bg-surface-muted hover:text-ink">
+              <SubmitButton
+                variant="ghost"
+                pendingText="Signing out..."
+                className="h-auto w-full justify-start rounded-[8px] px-3 py-2 text-[13px] font-normal text-secondary hover:bg-surface-muted hover:text-ink"
+              >
                 <LogOut size={15} strokeWidth={1.5} /> Sign out
-              </button>
+              </SubmitButton>
             </form>
           </motion.div>
         )}

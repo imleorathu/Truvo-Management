@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { PageHeading } from "@/components/page-heading";
-import { Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea } from "@/components/ui";
+import { Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill, SubmitButton, Textarea } from "@/components/ui";
 import { addClientService, updateRetainerStatus } from "@/lib/actions";
 
 export default async function RetainersPage() {
@@ -98,9 +98,14 @@ export default async function RetainersPage() {
                 <div className="flex gap-1.5">
                   {["active", "paused", "pending_renewal", "completed"].map((s) => (
                     <form key={s} action={updateRetainerStatus.bind(null, r.id, s)}>
-                      <button className="rounded-lg border border-line px-2 py-1 text-[10px] font-bold capitalize text-muted hover:border-brand hover:text-ink">
+                      <SubmitButton
+                        variant="outline"
+                        size="sm"
+                        pendingText="..."
+                        className="h-7 px-2 text-[10px] font-bold capitalize text-muted hover:border-brand hover:text-ink"
+                      >
                         {s.replaceAll("_", " ")}
-                      </button>
+                      </SubmitButton>
                     </form>
                   ))}
                 </div>

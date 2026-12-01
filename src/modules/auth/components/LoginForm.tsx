@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ArrowRight, ShieldCheck } from "lucide-react";
 import { TruvoLogo } from "@/components/brand/truvo-logo";
+import { Button } from "@/components/ui";
 import { useAuth } from "../hooks/useAuth";
 import { PasswordResetForm } from "./PasswordResetForm";
 
@@ -106,21 +107,27 @@ export function LoginForm() {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="mb-1.5 block text-[13px] text-neutral-600">Email</label>
+                <label htmlFor="login-email" className="mb-1.5 block text-[13px] text-neutral-600">
+                  Email
+                </label>
                 <input
+                  id="login-email"
                   type="email"
                   required
                   autoComplete="email"
+                  disabled={loading}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="h-10 w-full rounded-[8px] border border-[#DEDEDA] bg-white px-3 text-[14px] text-[#080808] outline-none transition-colors focus:border-[#080808]"
+                  className="h-10 w-full rounded-[8px] border border-[#DEDEDA] bg-white px-3 text-[14px] text-[#080808] outline-none transition-colors focus:border-[#080808] focus-visible:ring-2 focus-visible:ring-[#080808]/20 disabled:opacity-60"
                   placeholder="name@truvo.agency"
                 />
               </div>
 
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
-                  <label className="block text-[13px] text-neutral-600">Password</label>
+                  <label htmlFor="login-password" className="block text-[13px] text-neutral-600">
+                    Password
+                  </label>
                   <button
                     type="button"
                     onClick={() => setMode("reset")}
@@ -130,25 +137,29 @@ export function LoginForm() {
                   </button>
                 </div>
                 <input
+                  id="login-password"
                   type="password"
                   required
                   minLength={8}
                   autoComplete="current-password"
+                  disabled={loading}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="h-10 w-full rounded-[8px] border border-[#DEDEDA] bg-white px-3 text-[14px] text-[#080808] outline-none transition-colors focus:border-[#080808]"
+                  className="h-10 w-full rounded-[8px] border border-[#DEDEDA] bg-white px-3 text-[14px] text-[#080808] outline-none transition-colors focus:border-[#080808] focus-visible:ring-2 focus-visible:ring-[#080808]/20 disabled:opacity-60"
                   placeholder="Minimum 8 characters"
                 />
               </div>
 
-              <button
+              <Button
                 type="submit"
-                disabled={loading}
-                className="apple-press flex h-11 w-full items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[14px] font-medium text-[#080808] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-brand-hover disabled:opacity-50"
+                size="lg"
+                loading={loading}
+                loadingText="Signing in..."
+                className="w-full"
               >
-                {loading ? "Signing in" : "Sign in"}
+                Sign in
                 <ArrowRight size={16} strokeWidth={1.5} />
-              </button>
+              </Button>
 
               <div className="flex items-start gap-2 rounded-[8px] bg-[#F4F4F2] p-3 text-[12px] leading-5 text-neutral-600">
                 <ShieldCheck size={14} className="mt-0.5 shrink-0 text-[#FA3002]" />

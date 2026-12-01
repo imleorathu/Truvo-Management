@@ -3,12 +3,12 @@ import { ArrowLeft, CheckCircle2, Circle } from "lucide-react";
 import { format } from "date-fns";
 import { PageHeading } from "@/components/page-heading";
 import {
-  Button,
   Card,
   FieldLabel,
   Input,
   Select,
   StatusPill,
+  SubmitButton,
   Textarea,
 } from "@/components/ui";
 import { cn } from "@/utils";
@@ -112,16 +112,17 @@ export function ProjectDetailsView({
             <div className="mt-4 grid grid-cols-2 gap-2">
               {["planning", "active", "on_hold", "in_review", "completed"].map((s) => (
                 <form key={s} action={updateProjectStatus.bind(null, id, s)}>
-                  <button
+                  <SubmitButton
+                    variant={project.status === s ? "primary" : "outline"}
+                    size="sm"
+                    pendingText="Updating..."
                     className={cn(
-                      "w-full rounded-[8px] border px-3 py-2 text-[12px] font-medium capitalize transition",
-                      project.status === s
-                        ? "border-brand bg-brand text-[#080808]"
-                        : "border-line bg-surface-muted text-ink hover:border-brand"
+                      "w-full text-[12px] capitalize",
+                      project.status !== s && "bg-surface-muted hover:border-brand"
                     )}
                   >
                     {s.replaceAll("_", " ")}
-                  </button>
+                  </SubmitButton>
                 </form>
               ))}
             </div>
@@ -196,9 +197,9 @@ export function ProjectDetailsView({
                 </Select>
                 <Input name="due_date" type="date" />
               </div>
-              <Button type="submit" className="w-full">
+              <SubmitButton pendingText="Adding task..." className="w-full">
                 Add task
-              </Button>
+              </SubmitButton>
             </form>
           </Card>
         </div>
@@ -239,9 +240,9 @@ export function ProjectDetailsView({
               <Input name="title" required placeholder="e.g. Brand strategy sign-off" />
               <FieldLabel>Due date</FieldLabel>
               <Input name="due_date" type="date" />
-              <Button type="submit" className="w-full">
+              <SubmitButton pendingText="Adding milestone..." className="w-full">
                 Add milestone
-              </Button>
+              </SubmitButton>
             </form>
           </Card>
         </div>
@@ -296,9 +297,9 @@ export function ProjectDetailsView({
             <h3 className="text-[14px] font-medium text-ink">Post update</h3>
             <form action={postProjectComment} className="mt-4 space-y-3">
               <Textarea name="body" required rows={4} placeholder="Share progress, blockers, or @mention a teammate..." />
-              <Button type="submit" className="w-full">
+              <SubmitButton pendingText="Posting comment..." className="w-full">
                 Post comment
-              </Button>
+              </SubmitButton>
             </form>
           </Card>
         </div>
@@ -336,9 +337,9 @@ export function ProjectDetailsView({
                 ))}
               </Select>
               <Input name="project_role" placeholder="Role (e.g. Lead designer, Copywriter)" defaultValue="contributor" />
-              <Button type="submit" className="w-full">
+              <SubmitButton pendingText="Assigning..." className="w-full">
                 Assign member
-              </Button>
+              </SubmitButton>
             </form>
           </Card>
         </div>

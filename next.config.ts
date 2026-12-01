@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
     formats: ["image/avif", "image/webp"],
   },
   experimental: {
-    optimizePackageImports: ["lucide-react", "recharts", "framer-motion"],
+    optimizePackageImports: ["lucide-react", "recharts", "motion", "date-fns"],
     staleTimes: {
       dynamic: 30,
       static: 180,

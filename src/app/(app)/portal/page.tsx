@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { PageHeading } from "@/components/page-heading";
-import { Button, Card, EmptyState, FieldLabel, Input, Select, StatusPill, Textarea } from "@/components/ui";
+import { Card, EmptyState, FieldLabel, Input, Select, StatusPill, SubmitButton, Textarea } from "@/components/ui";
 import { decideApproval, submitClientRequest } from "@/lib/actions";
 import { sanitizeHttpUrl } from "@/utils/url";
 import { CheckCircle2, RotateCcw } from "lucide-react";
@@ -91,10 +91,10 @@ export default async function PortalPage() {
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <form action={decideApproval.bind(null, a.id, "approved", "Approved by client in portal")}>
-                        <Button size="sm"><CheckCircle2 size={13} /> Approve Design</Button>
+                        <SubmitButton size="sm" pendingText="Approving..."><CheckCircle2 size={13} /> Approve Design</SubmitButton>
                       </form>
                       <form action={decideApproval.bind(null, a.id, "revision_requested", "Revision requested by client in portal")}>
-                        <Button size="sm" variant="danger"><RotateCcw size={13} /> Request Revision</Button>
+                        <SubmitButton size="sm" variant="danger" pendingText="Sending..."><RotateCcw size={13} /> Request Revision</SubmitButton>
                       </form>
                     </div>
                   </div>
@@ -142,7 +142,7 @@ export default async function PortalPage() {
                   </Select>
                 </div>
                 <div><FieldLabel>Brief / Details *</FieldLabel><Textarea name="description" required rows={3} placeholder="Objectives, target dates, references..." /></div>
-                <Button type="submit" className="w-full">Submit Request</Button>
+                <SubmitButton pendingText="Submitting..." className="w-full">Submit Request</SubmitButton>
               </form>
               {(requestsRes.data ?? []).length > 0 && (
                 <div className="mt-5 divide-y divide-line border-t border-line pt-3">

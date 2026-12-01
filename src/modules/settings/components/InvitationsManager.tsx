@@ -465,8 +465,13 @@ export function InvitationsManager({
                 <Button type="button" variant="outline" size="sm" onClick={() => setModalOpen(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" size="sm" disabled={submitting}>
-                  {submitting ? "Generating link..." : "Generate Invitation Link"}
+                <Button
+                  type="submit"
+                  size="sm"
+                  loading={submitting}
+                  loadingText="Generating link..."
+                >
+                  Generate Invitation Link
                 </Button>
               </div>
             </form>

@@ -1,65 +1,51 @@
 "use client";
 
 /**
- * @author: @dorianbaffier
+ * @author: @dorianbaffier (adapted for TRUVO Agency OS with React 19 useFormStatus & zero-motion-bundle CSS)
  * @description: Particle Button
- * @version: 2.0.0
- * @date: 2026-10-16
+ * @version: 2.1.0
  * @license: MIT
  * @website: https://kokonutui.com
- * @github: https://github.com/kokonut-labs/kokonutui
  *
- * A status button for async actions. Return a promise from `onClick` and the
- * label crossfades to a spinner, then to a drawn check with a burst of
- * particles, or to an error with a shake. The width follows every label.
+ * A status button for async & Server Action submissions.
+ * - Inside a React `<form action={...}>` with `type="submit"`, automatically tracks
+ *   `useFormStatus().pending` so the button shows a live spinner while submitting and
+ *   bursts only once the server action finishes.
+ * - With an async `onClick` returning a Promise, shows pending until resolved/rejected.
+ * - With controlled `status`, follows the caller's state (`idle` | `pending` | `success` | `error`).
  */
 
 import type { VariantProps } from "class-variance-authority";
 import { AlertCircle } from "lucide-react";
 import {
-  AnimatePresence,
-  MotionConfig,
-  motion,
-  useAnimationControls,
-  useReducedMotion,
-} from "motion/react";
-import {
   type ComponentProps,
   type MouseEvent,
   type ReactNode,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { useFormStatus } from "react-dom";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
 
 export type ParticleButtonStatus = "idle" | "pending" | "success" | "error";
 
 export interface ParticleButtonProps
-  extends Omit<
-      ComponentProps<"button">,
-      // Motion owns the drag and animation handlers on a motion.button.
-      | "onClick"
-      | "children"
-      | "onDrag"
-      | "onDragStart"
-      | "onDragEnd"
-      | "onAnimationStart"
-    >,
+  extends Omit<ComponentProps<"button">, "onClick" | "children">,
     VariantProps<typeof buttonVariants> {
   children?: ReactNode;
   /**
    * Return a promise to show the pending state until it settles. A rejected
-   * promise shows the error state. A plain click goes straight to success.
+   * promise shows the error state. Inside a Server Action form (`type="submit"`),
+   * `useFormStatus()` tracks submission automatically.
    */
   onClick?: (event: MouseEvent<HTMLButtonElement>) => unknown;
   /** Called when the action succeeds, alongside the burst. */
   onSuccess?: () => void;
   /** Called with the rejection reason when the action fails. */
   onError?: (error: unknown) => void;
-  /** Controlled status. Without it the button tracks `onClick` itself. */
+  /** Controlled status. Without it the button tracks `onClick` or form submission itself. */
   status?: ParticleButtonStatus;
   /** How long (ms) the success state shows before going back to idle. */
   successDuration?: number;
@@ -74,11 +60,6 @@ export interface ParticleButtonProps
   particles?: boolean;
 }
 
-const EASE_OUT = [0.23, 1, 0.32, 1] as const;
-const LABEL_TRANSITION = { duration: 0.2, ease: EASE_OUT };
-const WIDTH_TRANSITION = { type: "spring", duration: 0.35, bounce: 0 } as const;
-const SHAKE = { x: [0, -5, 5, -3, 3, 0] };
-// A computed color with zero alpha: rgba(0, 0, 0, 0) or oklch(… / 0).
 const ZERO_ALPHA = /(,|\/)\s*0\)$/;
 
 // --- Particles -------------------------------------------------------------
@@ -95,14 +76,13 @@ interface Particle {
 }
 
 const PARTICLE_COUNT = 18;
-const GRAVITY = 0.0016; // px per ms²
-const DRAG = 0.0022; // fraction of velocity lost per ms
+const GRAVITY = 0.0016;
+const DRAG = 0.0022;
 const LIFETIME = 650;
-const BLEED = 64; // room around the button the canvas can draw into
+const BLEED = 64;
 
 function createParticles(originX: number, width: number): Particle[] {
   return Array.from({ length: PARTICLE_COUNT }, (_, i) => {
-    // Spread across the top edge, biased toward the press point.
     const spread = (Math.random() - 0.5) * Math.min(width, 120);
     const x = Math.min(Math.max(originX + spread, 4), width - 4);
     const side = x < width / 2 ? -1 : 1;
@@ -122,10 +102,6 @@ function createParticles(originX: number, width: number): Particle[] {
   });
 }
 
-/**
- * Small chips of the button's own color fly off its top edge with gravity,
- * drag and spin, on one canvas that unmounts when the burst is over.
- */
 function Burst({
   originX,
   color,
@@ -210,7 +186,7 @@ function Spinner() {
   return (
     <svg
       aria-hidden="true"
-      className="animate-spin [animation-duration:700ms]"
+      className="h-4 w-4 shrink-0 animate-spin [animation-duration:700ms]"
       fill="none"
       viewBox="0 0 16 16"
     >
@@ -234,25 +210,21 @@ function Spinner() {
 
 function Check() {
   return (
-    <svg aria-hidden="true" fill="none" viewBox="0 0 16 16">
-      <motion.path
-        animate={{ pathLength: 1 }}
+    <svg aria-hidden="true" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 16 16">
+      <path
+        className="truvo-check-path"
         d="M3.5 8.5 6.5 11.5 12.5 4.5"
-        initial={{ pathLength: 0 }}
         stroke="currentColor"
         strokeLinecap="round"
         strokeLinejoin="round"
         strokeWidth="2"
-        transition={{ duration: 0.3, delay: 0.08, ease: EASE_OUT }}
       />
     </svg>
   );
 }
 
-// --- Button ----------------------------------------------------------------
+// --- Helpers ---------------------------------------------------------------
 
-// Chips take the button's fill; outline, ghost and link buttons have none, so
-// those burst in the text color instead.
 function burstColor(button: HTMLElement) {
   const style = getComputedStyle(button);
   const fill = style.backgroundColor;
@@ -268,6 +240,11 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
   );
 }
 
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 export function ParticleButton({
   children = "Save changes",
   onClick,
@@ -276,7 +253,7 @@ export function ParticleButton({
   status: controlledStatus,
   successDuration = 1600,
   errorDuration = 3200,
-  pendingLabel = "Saving",
+  pendingLabel = "Saving...",
   successLabel = "Saved",
   errorLabel = "Try again",
   icon,
@@ -285,26 +262,31 @@ export function ParticleButton({
   size = "md",
   className,
   disabled,
+  type = "button",
   ...props
 }: ParticleButtonProps) {
+  const { pending: formPending } = useFormStatus();
+  const isFormSubmit = type === "submit" && controlledStatus === undefined;
+
   const [internalStatus, setInternalStatus] =
     useState<ParticleButtonStatus>("idle");
-  const status = controlledStatus ?? internalStatus;
+  const status: ParticleButtonStatus =
+    controlledStatus ??
+    (isFormSubmit && formPending ? "pending" : internalStatus);
+
   const [burst, setBurst] = useState<{
     id: number;
     originX: number;
     color: string;
   } | null>(null);
-  const [width, setWidth] = useState<number | undefined>();
+  const [shaking, setShaking] = useState(false);
 
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const contentRef = useRef<HTMLSpanElement>(null);
   const pressXRef = useRef<number | null>(null);
   const resetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const runRef = useRef(0);
   const previousStatusRef = useRef(status);
-  const shake = useAnimationControls();
-  const shouldReduceMotion = useReducedMotion();
+  const wasFormPendingRef = useRef(false);
 
   useEffect(
     () => () => {
@@ -315,47 +297,39 @@ export function ParticleButton({
     []
   );
 
-  // The button's width follows its content. The entering label is measured
-  // on every change and the outer width springs to it, so it never jumps.
-  // The leaving label is skipped: it floats out on top, out of the flow.
-  useLayoutEffect(() => {
-    const button = buttonRef.current;
-    const content = contentRef.current;
-    if (!(button && content)) {
+  // When a React Server Action form finishes (formPending: true -> false),
+  // transition cleanly to success with the particle burst.
+  useEffect(() => {
+    if (!isFormSubmit) return;
+    if (formPending) {
+      wasFormPendingRef.current = true;
+      if (resetRef.current) {
+        clearTimeout(resetRef.current);
+        resetRef.current = null;
+      }
       return;
     }
-    const measure = () => {
-      const labels = content.querySelectorAll<HTMLElement>(
-        `[data-label="${status}"]`
-      );
-      const label = labels.item(labels.length - 1);
-      if (!label) {
-        return;
-      }
-      const style = getComputedStyle(button);
-      const chrome =
-        Number.parseFloat(style.paddingLeft) +
-        Number.parseFloat(style.paddingRight) +
-        Number.parseFloat(style.borderLeftWidth) +
-        Number.parseFloat(style.borderRightWidth);
-      setWidth(Math.ceil(label.scrollWidth + chrome));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(content);
-    return () => observer.disconnect();
-  }, [status]);
+    if (wasFormPendingRef.current) {
+      wasFormPendingRef.current = false;
+      setInternalStatus("success");
+      onSuccess?.();
+      resetRef.current = setTimeout(() => {
+        setInternalStatus("idle");
+        resetRef.current = null;
+      }, successDuration);
+    }
+  }, [formPending, isFormSubmit, onSuccess, successDuration]);
 
-  // Success fires the burst and error shakes, whether the status came from
-  // `onClick` or from the `status` prop.
+  // Success fires the burst and error shakes, whether from onClick, form, or controlled status.
   useEffect(() => {
     const previous = previousStatusRef.current;
     previousStatusRef.current = status;
     if (previous === status) {
       return;
     }
+    const reduced = prefersReducedMotion();
     const button = buttonRef.current;
-    if (status === "success" && particles && !shouldReduceMotion && button) {
+    if (status === "success" && particles && !reduced && button) {
       const originX = pressXRef.current ?? button.offsetWidth / 2;
       setBurst({
         id: Date.now(),
@@ -363,10 +337,12 @@ export function ParticleButton({
         color: burstColor(button),
       });
     }
-    if (status === "error" && !shouldReduceMotion) {
-      shake.start(SHAKE, { duration: 0.32, ease: "easeOut" });
+    if (status === "error" && !reduced) {
+      setShaking(true);
+      const timer = setTimeout(() => setShaking(false), 340);
+      return () => clearTimeout(timer);
     }
-  }, [status, particles, shouldReduceMotion, shake]);
+  }, [status, particles]);
 
   const settle = (next: "success" | "error") => {
     setInternalStatus(next);
@@ -381,10 +357,10 @@ export function ParticleButton({
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     if (status === "pending") {
+      event.preventDefault();
       return;
     }
     const rect = event.currentTarget.getBoundingClientRect();
-    // Keyboard clicks report 0,0, so they burst from the center.
     pressXRef.current =
       event.clientX === 0 && event.clientY === 0
         ? null
@@ -397,6 +373,12 @@ export function ParticleButton({
 
     const result = onClick?.(event);
     if (event.defaultPrevented || controlledStatus !== undefined) {
+      return;
+    }
+
+    // For Server Action / form submit buttons without a promise-returning onClick,
+    // let useFormStatus() drive the real pending -> success lifecycle.
+    if (type === "submit" && !isPromiseLike(result)) {
       return;
     }
 
@@ -444,7 +426,7 @@ export function ParticleButton({
       case "error":
         return (
           <>
-            <AlertCircle aria-hidden="true" />
+            <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
             {errorLabel}
           </>
         );
@@ -458,32 +440,31 @@ export function ParticleButton({
     }
   })();
 
+  const isDisabled = Boolean(disabled || status === "pending");
+
   return (
-    <MotionConfig reducedMotion="user">
-      {/* Outside the button, so it isn't read twice as part of its name. */}
+    <>
       <span aria-live="polite" className="sr-only">
         {status === "pending" && pendingLabel}
         {status === "success" && successLabel}
         {status === "error" && errorLabel}
       </span>
-      <motion.button
-        animate={width === undefined ? undefined : { width }}
+      <button
         aria-busy={status === "pending" || undefined}
-        aria-disabled={status === "pending" || undefined}
+        aria-disabled={isDisabled || undefined}
         className={cn(
           buttonVariants({ variant, size }),
           "group/status relative overflow-visible",
-          "transition-[background-color,color,opacity] duration-200 ease-out",
+          "transition-[background-color,color,opacity,transform] duration-200 ease-out",
           status === "error" &&
             "bg-red-600 text-white hover:bg-red-600/90 dark:bg-red-500 dark:text-white dark:hover:bg-red-500/90",
           className
         )}
         data-status={status}
-        disabled={disabled}
+        disabled={isDisabled}
         onClick={handleClick}
         ref={buttonRef}
-        transition={shouldReduceMotion ? { duration: 0 } : WIDTH_TRANSITION}
-        type="button"
+        type={type}
         {...props}
       >
         {burst && (
@@ -494,31 +475,22 @@ export function ParticleButton({
             originX={burst.originX}
           />
         )}
-        {/* Clips the sliding labels to the button's box (the -my/py pair
-            stretches it to full height) while the canvas can still overflow. */}
-        <motion.span
-          animate={shake}
-          className="relative -my-2 flex items-center justify-center self-stretch overflow-hidden py-2"
-          ref={contentRef}
+        <span
+          className={cn(
+            "relative flex items-center justify-center",
+            shaking && "truvo-shake"
+          )}
         >
-          {/* The entering label keeps its place in the flow (and so the
-              measured width); the leaving one floats out on top of it. */}
-          <AnimatePresence initial={false} mode="popLayout">
-            <motion.span
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-              className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap"
-              data-label={status}
-              exit={{ opacity: 0, y: -8, filter: "blur(2px)" }}
-              initial={{ opacity: 0, y: 8, filter: "blur(2px)" }}
-              key={status}
-              transition={LABEL_TRANSITION}
-            >
-              {label}
-            </motion.span>
-          </AnimatePresence>
-        </motion.span>
-      </motion.button>
-    </MotionConfig>
+          <span
+            key={status}
+            data-label={status}
+            className="truvo-label-enter inline-flex shrink-0 items-center gap-2 whitespace-nowrap"
+          >
+            {label}
+          </span>
+        </span>
+      </button>
+    </>
   );
 }
 

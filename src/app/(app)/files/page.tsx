@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { PageHeading } from "@/components/page-heading";
 import { FileUploader } from "@/components/file-uploader";
-import { Card, EmptyState, StatusPill } from "@/components/ui";
+import { Card, EmptyState, StatusPill, SubmitButton } from "@/components/ui";
 import { deleteProjectFile, toggleFileApproved } from "@/lib/actions";
 import { CheckCircle2, FolderOpen, Trash2 } from "lucide-react";
 import { format } from "date-fns";
@@ -91,15 +91,27 @@ export default async function FilesPage() {
                     <td className="px-5 py-3.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
                         <form action={toggleFileApproved.bind(null, f.id, !f.is_approved_asset)}>
-                          <button className="inline-flex items-center gap-1 rounded-lg border border-line px-2 py-1 text-[11px] font-bold text-ink hover:border-brand">
+                          <SubmitButton
+                            variant="outline"
+                            size="sm"
+                            pendingText="Updating..."
+                            className="h-7 gap-1 px-2 text-[11px] font-bold hover:border-brand"
+                          >
                             <CheckCircle2 size={12} className="text-brand" />
                             {f.is_approved_asset ? "Unapprove" : "Mark Approved"}
-                          </button>
+                          </SubmitButton>
                         </form>
                         <form action={deleteProjectFile.bind(null, f.id, f.storage_path)}>
-                          <button className="rounded-lg p-1.5 text-muted hover:text-brand" title="Delete file">
+                          <SubmitButton
+                            variant="ghost"
+                            size="icon"
+                            pendingText=""
+                            aria-label={`Delete file ${f.file_name}`}
+                            title="Delete file"
+                            className="h-8 w-8 text-muted hover:text-brand"
+                          >
                             <Trash2 size={13} />
-                          </button>
+                          </SubmitButton>
                         </form>
                       </div>
                     </td>

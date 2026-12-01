@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { PageHeading } from "@/components/page-heading";
-import { Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea } from "@/components/ui";
+import { Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill, SubmitButton, Textarea } from "@/components/ui";
 import { createContentItem, deleteContentItem, updateContentStatus } from "@/lib/actions";
 import { CalendarRange, Palette, Trash2 } from "lucide-react";
 
@@ -147,7 +147,7 @@ export default async function CreativeStudioPage() {
                 {isImg && (
                   <div className="h-40 w-full overflow-hidden border-b border-line bg-surface-muted">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={item.asset_url!} alt={item.title} className="h-full w-full object-cover" />
+                    <img src={item.asset_url!} alt={item.title} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                   </div>
                 )}
                 <div className="p-5">
@@ -171,13 +171,22 @@ export default async function CreativeStudioPage() {
                     <div className="flex items-center gap-1.5">
                       {item.status !== "approved" && (
                         <form action={updateContentStatus.bind(null, item.id, item.status === "draft" ? "internal_review" : item.status === "internal_review" ? "client_review" : "approved")}>
-                          <button className="rounded-lg bg-brand px-2.5 py-1 text-[10px] font-medium text-[#080808]">
+                          <SubmitButton size="sm" pendingText="Updating..." className="h-7 px-2.5 text-[10px]">
                             Advance →
-                          </button>
+                          </SubmitButton>
                         </form>
                       )}
                       <form action={deleteContentItem.bind(null, item.id)}>
-                        <button className="rounded-lg p-1 text-muted hover:text-brand"><Trash2 size={13} /></button>
+                        <SubmitButton
+                          variant="ghost"
+                          size="icon"
+                          pendingText=""
+                          aria-label={`Delete deliverable ${item.title}`}
+                          title="Delete deliverable"
+                          className="h-7 w-7 text-muted hover:text-brand"
+                        >
+                          <Trash2 size={13} />
+                        </SubmitButton>
                       </form>
                     </div>
                   </div>

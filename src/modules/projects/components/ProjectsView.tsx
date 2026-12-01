@@ -289,8 +289,8 @@ export function ProjectsView({
               <Button type="button" variant="outline" onClick={() => setShowCreate(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy}>
-                {busy ? "Creating..." : "Create project"}
+              <Button type="submit" loading={busy} loadingText="Creating project...">
+                Create project
               </Button>
             </div>
           </form>

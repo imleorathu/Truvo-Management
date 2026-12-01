@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/services/supabase/admin";
 import { getWorkspaceContext, requireInternalAccess } from "@/services/supabase/workspace";
 import { PageHeading } from "@/components/page-heading";
-import { Button, Card, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea } from "@/components/ui";
+import { Card, FieldLabel, Input, ParticleButton, Select, StatusPill, SubmitButton, Textarea } from "@/components/ui";
 import { InviteMemberForm } from "@/components/invite-member-form";
 import { createLeaveRequest, updateLeaveStatus, updateMyProfile } from "@/lib/actions";
 import {
@@ -172,7 +172,7 @@ export default async function TeamPage() {
             <Input name="end_date" type="date" required />
             <Textarea name="reason" rows={2} placeholder="Reason / handover notes" className="sm:col-span-3" />
             <div className="sm:col-span-3 flex justify-end">
-              <Button type="submit" size="sm">Submit Leave Request</Button>
+              <SubmitButton size="sm" pendingText="Submitting...">Submit Leave Request</SubmitButton>
             </div>
           </form>
           <div className="mt-5 divide-y divide-line border-t border-line">
@@ -192,10 +192,10 @@ export default async function TeamPage() {
                     {isAdmin && lr.status === "pending" && (
                       <>
                         <form action={updateLeaveStatus.bind(null, lr.id, "approved")}>
-                          <Button size="sm" variant="primary">Approve</Button>
+                          <SubmitButton size="sm" variant="primary" pendingText="Approving...">Approve</SubmitButton>
                         </form>
                         <form action={updateLeaveStatus.bind(null, lr.id, "rejected")}>
-                          <Button size="sm" variant="outline">Reject</Button>
+                          <SubmitButton size="sm" variant="outline" pendingText="Rejecting...">Reject</SubmitButton>
                         </form>
                       </>
                     )}

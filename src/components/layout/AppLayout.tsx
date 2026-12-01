@@ -7,6 +7,7 @@ import { cn } from "@/utils/cn";
 import { AppSidebar } from "./AppSidebar";
 import { AppHeader } from "./AppHeader";
 import { MobileNavigation } from "./MobileNavigation";
+import { NavigationProgress } from "./NavigationProgress";
 import type { NotificationItem, WorkspaceOrg } from "@/types";
 
 export function AppLayout({
@@ -63,6 +64,7 @@ export function AppLayout({
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
+      <NavigationProgress />
       <aside
         className={cn(
           "fixed inset-y-0 left-0 z-30 hidden border-r border-white/[0.08] lg:block",

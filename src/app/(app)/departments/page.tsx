@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { PageHeading } from "@/components/page-heading";
-import { Button, Card, EmptyState, FieldLabel, Input, Select, Textarea } from "@/components/ui";
+import { Card, EmptyState, FieldLabel, Input, Select, SubmitButton, Textarea } from "@/components/ui";
 import { createDepartment, deleteDepartment } from "@/lib/actions";
 import { Building2, Trash2 } from "lucide-react";
 
@@ -44,7 +44,7 @@ export default async function DepartmentsPage() {
             </Select>
           </div>
           <div className="flex items-end">
-            <Button type="submit" className="w-full">Add Department</Button>
+            <SubmitButton pendingText="Adding..." className="w-full">Add Department</SubmitButton>
           </div>
           <div className="md:col-span-3">
             <FieldLabel>Description</FieldLabel>
@@ -77,9 +77,16 @@ export default async function DepartmentsPage() {
                     </div>
                   </div>
                   <form action={deleteDepartment.bind(null, d.id)}>
-                    <button className="rounded-lg p-1.5 text-muted hover:bg-brand/10 hover:text-brand" title="Delete">
+                    <SubmitButton
+                      variant="ghost"
+                      size="icon"
+                      pendingText=""
+                      aria-label={`Delete department ${d.name}`}
+                      title="Delete department"
+                      className="h-8 w-8 text-muted hover:bg-brand/10 hover:text-brand"
+                    >
                       <Trash2 size={14} />
-                    </button>
+                    </SubmitButton>
                   </form>
                 </div>
                 {d.description && <p className="mt-3 text-xs leading-5 text-muted">{d.description}</p>}

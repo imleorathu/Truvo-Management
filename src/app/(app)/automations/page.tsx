@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { PageHeading } from "@/components/page-heading";
-import { Button, Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill } from "@/components/ui";
+import { Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill, SubmitButton } from "@/components/ui";
 import { createAutomation, deleteAutomation, testRunAutomation, toggleAutomation } from "@/lib/actions";
 import { Play, Power, Trash2, Workflow } from "lucide-react";
 import { format } from "date-fns";
@@ -106,13 +106,32 @@ export default async function AutomationsPage() {
                   </div>
                   <div className="flex items-center gap-1.5">
                     <form action={testRunAutomation.bind(null, r.id)}>
-                      <Button size="sm" variant="outline" title="Test run"><Play size={12} /> Test</Button>
+                      <SubmitButton size="sm" variant="outline" pendingText="Running..." title="Test run">
+                        <Play size={12} /> Test
+                      </SubmitButton>
                     </form>
                     <form action={toggleAutomation.bind(null, r.id, !r.enabled)}>
-                      <Button size="sm" variant="outline" title="Toggle"><Power size={12} /></Button>
+                      <SubmitButton
+                        size="sm"
+                        variant="outline"
+                        pendingText=""
+                        aria-label={r.enabled ? `Disable ${r.name}` : `Enable ${r.name}`}
+                        title={r.enabled ? "Disable rule" : "Enable rule"}
+                      >
+                        <Power size={12} />
+                      </SubmitButton>
                     </form>
                     <form action={deleteAutomation.bind(null, r.id)}>
-                      <button className="rounded-lg p-1.5 text-muted hover:text-brand"><Trash2 size={14} /></button>
+                      <SubmitButton
+                        variant="ghost"
+                        size="icon"
+                        pendingText=""
+                        aria-label={`Delete automation ${r.name}`}
+                        title="Delete rule"
+                        className="h-8 w-8 text-muted hover:text-brand"
+                      >
+                        <Trash2 size={14} />
+                      </SubmitButton>
                     </form>
                   </div>
                 </div>

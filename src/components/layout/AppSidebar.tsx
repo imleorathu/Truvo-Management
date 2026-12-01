@@ -231,7 +231,15 @@ export function AppSidebar({
                       />
                     </span>
                     {(!collapsed || isMobile) && (
-                      <span className="truncate">{item.label}</span>
+                      <>
+                        <span className="flex-1 truncate">{item.label}</span>
+                        {pendingHref === item.href && !isCurrent && (
+                          <span
+                            aria-hidden="true"
+                            className="h-3 w-3 shrink-0 animate-spin rounded-full border-[1.5px] border-neutral-500 border-t-brand"
+                          />
+                        )}
+                      </>
                     )}
                   </Link>
                 );
