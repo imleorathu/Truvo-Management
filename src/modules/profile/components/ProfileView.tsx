@@ -1,17 +1,20 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Camera, KeyRound, Moon, Sun, Trash2, User } from "lucide-react";
 import { toast } from "sonner";
-import { Button, Card, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea } from "@/components/ui";
+import { Button, Card, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea, UserAvatar } from "@/components/ui";
 import { StatCard } from "@/components/stat-card";
 import { useTheme } from "@/hooks";
 import { createClient } from "@/services/supabase/client";
 import { updateMyProfile } from "@/lib/actions";
 import { formatDateInTz, formatDateTimeInTz, formatMinutes } from "@/utils";
+import { ProfilePhotoCropperModal } from "./ProfilePhotoCropperModal";
 import type { ProfilePageData } from "../types/profile.types";
 
 export function ProfileView({ data }: { data: ProfilePageData }) {
+  const router = useRouter();
   const { profile, departments, recentActivity, stats } = data;
   const { theme, setTheme } = useTheme();
   const [savingProfile, setSavingProfile] = useState(false);
@@ -19,53 +22,41 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(profile.avatar_url);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [cropModalOpen, setCropModalOpen] = useState(false);
+  const [pendingCropFile, setPendingCropFile] = useState<File | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [removingPhoto, setRemovingPhoto] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const initials = profile.full_name
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-
-  function handleSelectPhoto(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      toast.error("Only JPG, PNG, and WEBP images are supported.");
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("Profile photo must be 5 MB or smaller.");
-      return;
-    }
-    setSelectedFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
+  function broadcastAvatarUpdate(nextUrl: string | null) {
+    window.dispatchEvent(
+      new CustomEvent("truvo:avatar-updated", {
+        detail: { avatarUrl: nextUrl },
+      })
+    );
   }
 
-  async function handleUploadPhoto() {
-    if (!selectedFile) return;
+  async function handleUploadCroppedPhoto(croppedFile: File) {
     setUploadingPhoto(true);
     try {
       const fd = new FormData();
-      fd.append("file", selectedFile);
+      fd.append("file", croppedFile);
       const res = await fetch("/api/v1/profile/avatar", { method: "POST", body: fd });
-      const body = await res.json();
-      if (!res.ok) {
-        toast.error(body.error ?? "Could not upload profile photo.");
+      const body = (await res.json().catch(() => ({}))) as {
+        avatarUrl?: string;
+        error?: string;
+      };
+      if (!res.ok || !body.avatarUrl) {
+        toast.error(body.error ?? "Unable to upload profile photo. Please try again.");
         return;
       }
       setAvatarUrl(body.avatarUrl);
-      setPreviewUrl(null);
-      setSelectedFile(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      toast.success("Profile photo updated.");
+      setCropModalOpen(false);
+      setPendingCropFile(null);
+      broadcastAvatarUpdate(body.avatarUrl);
+      router.refresh();
+      toast.success("Profile Photo Updated Successfully");
     } catch {
-      toast.error("Network error uploading photo.");
+      toast.error("Unable to upload profile photo. Please try again.");
     } finally {
       setUploadingPhoto(false);
     }
@@ -75,14 +66,14 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
     setRemovingPhoto(true);
     try {
       const res = await fetch("/api/v1/profile/avatar", { method: "DELETE" });
-      const body = await res.json();
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         toast.error(body.error ?? "Could not remove photo.");
         return;
       }
       setAvatarUrl(null);
-      setPreviewUrl(null);
-      setSelectedFile(null);
+      broadcastAvatarUpdate(null);
+      router.refresh();
       toast.success("Profile photo removed.");
     } catch {
       toast.error("Network error removing photo.");
@@ -136,34 +127,26 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
       <Card className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-4">
           <div className="relative">
-            {previewUrl || avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={previewUrl ?? avatarUrl ?? ""}
-                alt={profile.full_name}
-                className="h-16 w-16 shrink-0 rounded-full border border-line object-cover"
-              />
-            ) : (
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#080808] font-mono text-[20px] font-medium text-[#F4F4F2]">
-                {initials || "TU"}
-              </div>
-            )}
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              title="Change profile photo"
-              aria-label="Change profile photo"
-              className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-sm hover:bg-surface-muted"
+              onClick={() => {
+                setPendingCropFile(null);
+                setCropModalOpen(true);
+              }}
+              title="Upload and crop profile photo"
+              aria-label="Upload and crop profile photo"
+              className="group relative block rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
             >
-              <Camera size={13} />
+              <UserAvatar
+                src={avatarUrl}
+                name={profile.full_name}
+                email={profile.email}
+                size="xl"
+              />
+              <span className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-sm transition-colors group-hover:bg-brand group-hover:text-[#080808]">
+                <Camera size={13} />
+              </span>
             </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={handleSelectPhoto}
-              className="hidden"
-            />
           </div>
           <div>
             <h2 className="type-title text-[22px] font-medium text-ink">
@@ -177,55 +160,30 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
               {profile.created_at ? ` · Joined ${formatDateInTz(profile.created_at)}` : ""}
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              {selectedFile ? (
-                <>
-                  <ParticleButton
-                    type="button"
-                    size="sm"
-                    disabled={uploadingPhoto}
-                    onClick={handleUploadPhoto}
-                    pendingLabel="Uploading..."
-                    successLabel="Uploaded"
-                  >
-                    Save photo
-                  </ParticleButton>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setSelectedFile(null);
-                      setPreviewUrl(null);
-                      if (fileInputRef.current) fileInputRef.current.value = "";
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <Camera size={13} /> {avatarUrl ? "Change photo" : "Upload photo"}
-                  </Button>
-                  {avatarUrl && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={removingPhoto}
-                      onClick={handleRemovePhoto}
-                    >
-                      <Trash2 size={13} /> {removingPhoto ? "Removing..." : "Remove"}
-                    </Button>
-                  )}
-                </>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setPendingCropFile(null);
+                  setCropModalOpen(true);
+                }}
+              >
+                <Camera size={13} /> {avatarUrl ? "Change & crop photo" : "Upload photo"}
+              </Button>
+              {avatarUrl && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  loading={removingPhoto}
+                  loadingText="Removing..."
+                  onClick={handleRemovePhoto}
+                >
+                  <Trash2 size={13} /> Remove
+                </Button>
               )}
-              <span className="text-[11px] text-muted">JPG, PNG, WEBP · max 5 MB</span>
+              <span className="text-[11px] text-muted">JPG, PNG, WEBP · 1:1 crop · max 5 MB</span>
             </div>
           </div>
         </div>
@@ -443,6 +401,16 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
           )}
         </div>
       </Card>
+      <ProfilePhotoCropperModal
+        open={cropModalOpen}
+        initialFile={pendingCropFile}
+        uploading={uploadingPhoto}
+        onClose={() => {
+          setCropModalOpen(false);
+          setPendingCropFile(null);
+        }}
+        onUploadCropped={handleUploadCroppedPhoto}
+      />
     </div>
   );
 }

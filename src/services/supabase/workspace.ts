@@ -55,7 +55,7 @@ export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => 
       .eq("user_id", userId),
     supabase
       .from("profiles")
-      .select("full_name, deleted_at")
+      .select("full_name, avatar_url, deleted_at")
       .eq("id", userId)
       .maybeSingle(),
     supabase
@@ -73,7 +73,11 @@ export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => 
     redirect("/login?setup=schema");
   }
 
-  const profileData = profileRes.data as { full_name?: string | null; deleted_at?: string | null } | null;
+  const profileData = profileRes.data as {
+    full_name?: string | null;
+    avatar_url?: string | null;
+    deleted_at?: string | null;
+  } | null;
   if (profileData?.deleted_at) {
     redirect("/login?setup=workspace");
   }
@@ -119,9 +123,10 @@ export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => 
       id: userId,
       email: userEmail,
       fullName:
-        (profileRes.data as { full_name?: string | null } | null)?.full_name ??
+        profileData?.full_name ??
         userEmail?.split("@")[0] ??
         "TRUVO User",
+      avatarUrl: profileData?.avatar_url ?? null,
     },
     organizationId: primary.organization_id,
     organizationName: primary.organizations?.name ?? "TRUVO Workspace",

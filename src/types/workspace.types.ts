@@ -16,7 +16,7 @@ export type NotificationItem = {
 };
 
 export type WorkspaceContext = {
-  user: { id: string; email?: string; fullName: string };
+  user: { id: string; email?: string; fullName: string; avatarUrl?: string | null };
   organizationId: string;
   organizationName: string;
   role: string;

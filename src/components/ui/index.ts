@@ -8,3 +8,4 @@ export { StatusPill, Badge } from "./badge";
 export { SegmentedControl } from "@/components/apple/segmented-control";
 export { SlideOverSheet } from "@/components/apple/slide-over-sheet";
 export { EmptyState } from "@/components/shared/EmptyState";
+export { UserAvatar } from "@/components/shared/UserAvatar";

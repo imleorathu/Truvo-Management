@@ -15,6 +15,7 @@ export function AppLayout({
   children,
   userEmail,
   userFullName,
+  userAvatarUrl,
   role,
   permissions,
   organizationName,
@@ -24,6 +25,7 @@ export function AppLayout({
   children: React.ReactNode;
   userEmail?: string;
   userFullName: string;
+  userAvatarUrl?: string | null;
   role: string;
   permissions: Permission[];
   organizationName: string;
@@ -103,6 +105,7 @@ export function AppLayout({
           dark={dark}
           userFullName={userFullName}
           userEmail={userEmail}
+          userAvatarUrl={userAvatarUrl}
           notifications={notifications}
           quickCreateOpen={quickCreateOpen}
           notifOpen={notifOpen}

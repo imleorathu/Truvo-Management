@@ -1,39 +1,59 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, LogOut } from "lucide-react";
 import { signOut } from "@/lib/actions";
-import { SubmitButton } from "@/components/ui";
+import { SubmitButton, UserAvatar } from "@/components/ui";
 import { APPLE_SPRING_SNAPPY } from "@/utils/motion";
 
 export function UserMenu({
   userFullName,
   userEmail,
+  userAvatarUrl,
   open,
   onToggle,
 }: {
   userFullName: string;
   userEmail?: string;
+  userAvatarUrl?: string | null;
   open: boolean;
   onToggle: () => void;
 }) {
-  const initials = (userFullName || userEmail || "T")
-    .split(" ")
-    .map((p) => p[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+  const [liveAvatarUrl, setLiveAvatarUrl] = useState<string | null>(
+    userAvatarUrl ?? null
+  );
+
+  useEffect(() => {
+    setLiveAvatarUrl(userAvatarUrl ?? null);
+  }, [userAvatarUrl]);
+
+  useEffect(() => {
+    function handleAvatarUpdated(event: Event) {
+      const detail = (event as CustomEvent<{ avatarUrl?: string | null }>).detail;
+      if (detail && "avatarUrl" in detail) {
+        setLiveAvatarUrl(detail.avatarUrl ?? null);
+      }
+    }
+    window.addEventListener("truvo:avatar-updated", handleAvatarUpdated);
+    return () =>
+      window.removeEventListener("truvo:avatar-updated", handleAvatarUpdated);
+  }, []);
 
   return (
     <div className="relative border-l border-line pl-2">
       <button
         onClick={onToggle}
         className="apple-press flex h-9 items-center gap-2 rounded-[8px] px-2 hover:bg-surface"
+        aria-label="Open user menu"
       >
-        <div className="flex h-7 w-7 items-center justify-center rounded-[6px] bg-[#080808] font-mono text-[11px] font-medium text-[#F4F4F2] dark:bg-[#F4F4F2] dark:text-[#080808]">
-          {initials}
-        </div>
+        <UserAvatar
+          src={liveAvatarUrl}
+          name={userFullName}
+          email={userEmail}
+          size="sm"
+        />
         <span className="hidden max-w-[120px] truncate text-[13px] font-medium text-ink sm:inline">
           {userFullName}
         </span>
@@ -49,11 +69,19 @@ export function UserMenu({
             transition={APPLE_SPRING_SNAPPY}
             className="studio-popover absolute right-0 top-full z-40 mt-2 w-56 rounded-[12px] p-1"
           >
-            <div className="border-b border-line px-3 py-2.5">
-              <div className="truncate text-[13px] font-medium text-ink">
-                {userFullName}
+            <div className="flex items-center gap-2.5 border-b border-line px-3 py-2.5">
+              <UserAvatar
+                src={liveAvatarUrl}
+                name={userFullName}
+                email={userEmail}
+                size="md"
+              />
+              <div className="min-w-0">
+                <div className="truncate text-[13px] font-medium text-ink">
+                  {userFullName}
+                </div>
+                <div className="truncate text-[12px] text-muted">{userEmail}</div>
               </div>
-              <div className="truncate text-[12px] text-muted">{userEmail}</div>
             </div>
             <div className="py-1">
               <Link
