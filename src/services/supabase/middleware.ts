@@ -22,6 +22,15 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  await supabase.auth.getClaims();
+  try {
+    await supabase.auth.getClaims();
+  } catch (err) {
+    // Never abort client-side RSC navigations with "Failed to fetch" on transient JWKS/network blips.
+    // Downstream server components still enforce strict authentication via getWorkspaceContext().
+    console.warn(
+      "[middleware] transient auth session check warning:",
+      err instanceof Error ? err.message : "unknown"
+    );
+  }
   return response;
 }

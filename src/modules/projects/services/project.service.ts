@@ -1,5 +1,10 @@
 import { createClient } from "@/services/supabase/server";
 import { hasPermission } from "@/lib/rbac/permissions";
+import {
+  createRequestId,
+  logServerError,
+  withReadRetry,
+} from "@/utils/reliability";
 import type { WorkspaceContext } from "@/types";
 import type {
   ProjectDetailData,
@@ -88,26 +93,45 @@ async function loadUserProjectAccessScope(
   taskProjectIds: Set<string>;
   clientIds: Set<string>;
 }> {
+  // Owners and Admins can view all organization projects — skip 4 unnecessary scope queries!
+  if (ctx.role === "owner" || ctx.role === "admin") {
+    return {
+      userDepartmentId: null,
+      memberProjectIds: new Set<string>(),
+      taskProjectIds: new Set<string>(),
+      clientIds: new Set<string>(),
+    };
+  }
+
   const supabase = await createClient();
+  const needsDept = ctx.role === "department_manager";
+  const needsMemberships = ctx.role !== "client";
+  const needsTasks = ctx.role === "member" || ctx.role === "freelancer";
 
   const [myProfileRes, myProjectMembersRes, myTasksRes, clientLinksRes] =
     await Promise.all([
-      supabase
-        .from("profiles")
-        .select("department_id")
-        .eq("id", ctx.user.id)
-        .maybeSingle(),
-      supabase
-        .from("project_members")
-        .select("project_id")
-        .eq("organization_id", ctx.organizationId)
-        .eq("user_id", ctx.user.id),
-      supabase
-        .from("tasks")
-        .select("project_id")
-        .eq("organization_id", ctx.organizationId)
-        .or(`assignee_id.eq.${ctx.user.id},reviewer_id.eq.${ctx.user.id}`)
-        .limit(300),
+      needsDept
+        ? supabase
+            .from("profiles")
+            .select("department_id")
+            .eq("id", ctx.user.id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      needsMemberships
+        ? supabase
+            .from("project_members")
+            .select("project_id")
+            .eq("organization_id", ctx.organizationId)
+            .eq("user_id", ctx.user.id)
+        : Promise.resolve({ data: [] }),
+      needsTasks
+        ? supabase
+            .from("tasks")
+            .select("project_id")
+            .eq("organization_id", ctx.organizationId)
+            .or(`assignee_id.eq.${ctx.user.id},reviewer_id.eq.${ctx.user.id}`)
+            .limit(300)
+        : Promise.resolve({ data: [] }),
       ctx.role === "client"
         ? supabase
             .from("client_users")
@@ -146,6 +170,8 @@ async function loadUserProjectAccessScope(
 export async function getProjectsPageData(
   ctx: WorkspaceContext
 ): Promise<ProjectsPageData> {
+  const requestId = createRequestId();
+  const startedAt = Date.now();
   const supabase = await createClient();
   const canViewFinancials = hasPermission(
     ctx.permissions,
@@ -154,37 +180,54 @@ export async function getProjectsPageData(
   const canCreateProject = hasPermission(ctx.permissions, "projects.create");
 
   const [projectsRes, clientsRes, deptsRes, membersRes, templatesRes, scope] =
-    await Promise.all([
-      supabase
-        .from("projects")
-        .select("*")
-        .eq("organization_id", ctx.organizationId)
-        .order("created_at", { ascending: false })
-        .limit(200),
-      supabase
-        .from("clients")
-        .select("id, name")
-        .eq("organization_id", ctx.organizationId)
-        .order("name")
-        .limit(200),
-      supabase
-        .from("departments")
-        .select("id, name")
-        .eq("organization_id", ctx.organizationId)
-        .order("name")
-        .limit(100),
-      supabase
-        .from("memberships")
-        .select("user_id, role, profiles(full_name, avatar_url, department_id)")
-        .eq("organization_id", ctx.organizationId)
-        .limit(200),
-      supabase
-        .from("project_templates")
-        .select("id, name, default_tasks")
-        .eq("organization_id", ctx.organizationId)
-        .limit(50),
-      loadUserProjectAccessScope(ctx),
-    ]);
+    await withReadRetry(() =>
+      Promise.all([
+        supabase
+          .from("projects")
+          .select("*")
+          .eq("organization_id", ctx.organizationId)
+          .order("created_at", { ascending: false })
+          .limit(200),
+        supabase
+          .from("clients")
+          .select("id, name")
+          .eq("organization_id", ctx.organizationId)
+          .order("name")
+          .limit(200),
+        supabase
+          .from("departments")
+          .select("id, name")
+          .eq("organization_id", ctx.organizationId)
+          .order("name")
+          .limit(100),
+        supabase
+          .from("memberships")
+          .select("user_id, role, profiles(full_name, avatar_url, department_id)")
+          .eq("organization_id", ctx.organizationId)
+          .limit(200),
+        supabase
+          .from("project_templates")
+          .select("id, name, default_tasks")
+          .eq("organization_id", ctx.organizationId)
+          .limit(50),
+        loadUserProjectAccessScope(ctx),
+      ])
+    );
+
+  if (projectsRes.error) {
+    logServerError({
+      requestId,
+      endpoint: "/projects",
+      operation: "getProjectsPageData",
+      userId: ctx.user.id,
+      status: 500,
+      errorCategory: "database_query",
+      dbErrorCode: projectsRes.error.code,
+      durationMs: Date.now() - startedAt,
+      message: projectsRes.error.message,
+    });
+    throw new Error("Unable to load projects right now. Please try again.");
+  }
 
   const deptMap = new Map<string, string>(
     (deptsRes.data ?? []).map((d) => [String(d.id), String(d.name)])
