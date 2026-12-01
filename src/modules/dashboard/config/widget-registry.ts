@@ -3,6 +3,8 @@ import type { DashboardPresetKey, Permission } from "@/lib/rbac/permissions";
 export type DashboardWidgetId =
   | "financeSummary"
   | "myWorkSummary"
+  | "clientPortfolio"
+  | "leaveRequests"
   | "attentionCenter"
   | "projectHealth"
   | "taskMonitoring"
@@ -21,7 +23,7 @@ export type DashboardWidgetDefinition = {
 };
 
 /**
- * Centralized, declarative Dashboard Widget Registry.
+ * Centralized, declarative Dashboard Widget Registry for all 9 roles.
  * Every widget declares its required permission and data source.
  * Unauthorized widgets are never mounted and never fetch protected data.
  */
@@ -42,6 +44,20 @@ export const DASHBOARD_WIDGET_REGISTRY: Record<
     permission: "tasks.view",
     dataSource: "dashboard.myTasks",
     colSpan: "seven",
+  },
+  clientPortfolio: {
+    id: "clientPortfolio",
+    title: "Client Accounts & Projects",
+    permission: "clients.manage",
+    dataSource: "dashboard.clients",
+    colSpan: "seven",
+  },
+  leaveRequests: {
+    id: "leaveRequests",
+    title: "Department Leave Requests",
+    permission: "leave.approve",
+    dataSource: "dashboard.leaves",
+    colSpan: "full",
   },
   attentionCenter: {
     id: "attentionCenter",
@@ -102,7 +118,7 @@ export const DASHBOARD_WIDGET_REGISTRY: Record<
 };
 
 /**
- * Declarative role-based widget ordering rendered by ONE shared RoleBasedDashboard engine.
+ * Declarative 9-role dashboard configurations rendered by ONE shared RoleBasedDashboard engine.
  */
 export const ROLE_DASHBOARD_LAYOUTS: Record<
   DashboardPresetKey,
@@ -119,12 +135,13 @@ export const ROLE_DASHBOARD_LAYOUTS: Record<
     "workLogOverview",
     "recentActivity",
   ],
-  finance_head: [
-    "financeSummary",
+  admin: [
     "attentionCenter",
     "projectHealth",
-    "trendChart",
     "taskMonitoring",
+    "trendChart",
+    "financeSummary",
+    "teamWorkload",
     "attendanceOverview",
     "workLogOverview",
     "recentActivity",
@@ -139,6 +156,35 @@ export const ROLE_DASHBOARD_LAYOUTS: Record<
     "workLogOverview",
     "recentActivity",
   ],
+  department_manager: [
+    "attentionCenter",
+    "projectHealth",
+    "leaveRequests",
+    "taskMonitoring",
+    "trendChart",
+    "teamWorkload",
+    "attendanceOverview",
+    "workLogOverview",
+    "recentActivity",
+  ],
+  account_manager: [
+    "clientPortfolio",
+    "projectHealth",
+    "trendChart",
+    "attendanceOverview",
+    "workLogOverview",
+    "recentActivity",
+  ],
+  finance_manager: [
+    "financeSummary",
+    "attentionCenter",
+    "projectHealth",
+    "trendChart",
+    "taskMonitoring",
+    "attendanceOverview",
+    "workLogOverview",
+    "recentActivity",
+  ],
   team_member: [
     "myWorkSummary",
     "projectHealth",
@@ -148,4 +194,11 @@ export const ROLE_DASHBOARD_LAYOUTS: Record<
     "workLogOverview",
     "recentActivity",
   ],
+  freelancer: [
+    "myWorkSummary",
+    "taskMonitoring",
+    "workLogOverview",
+    "recentActivity",
+  ],
+  client: [],
 };

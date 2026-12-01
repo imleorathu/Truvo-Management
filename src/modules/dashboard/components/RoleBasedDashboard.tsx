@@ -25,6 +25,8 @@ import { RecentActivityPanel } from "./RecentActivityPanel";
 import { DashboardEmptyState } from "./DashboardEmptyState";
 import { FinanceSummaryWidget } from "./FinanceSummaryWidget";
 import { MyWorkSummaryWidget } from "./MyWorkSummaryWidget";
+import { LeaveSummaryWidget } from "./LeaveSummaryWidget";
+import { ClientPortfolioWidget } from "./ClientPortfolioWidget";
 import type { DashboardPayload } from "../types/dashboard.types";
 
 const DashboardTrendChart = dynamic(
@@ -105,9 +107,9 @@ export function RoleBasedDashboard({
   );
 
   const showFinanceFirst =
-    presetKey === "finance_head" && enabledSet.has("financeSummary");
+    presetKey === "finance_manager" && enabledSet.has("financeSummary");
   const showFinanceSecondary =
-    presetKey !== "finance_head" && enabledSet.has("financeSummary");
+    presetKey !== "finance_manager" && enabledSet.has("financeSummary");
 
   const breakdownWidgets = (
     ["teamWorkload", "attendanceOverview", "workLogOverview", "recentActivity"] as const
@@ -153,8 +155,9 @@ export function RoleBasedDashboard({
       {/* 3A. Financial Head Priority Business & Finance Widget */}
       {showFinanceFirst && <FinanceSummaryWidget finance={payload.finance} />}
 
-      {/* 3B. Primary Monitor Grid (Attention / My Work + Project Health) */}
+      {/* 3B. Primary Monitor Grid (My Work / Client Portfolio / Attention + Project Health) */}
       {(enabledSet.has("myWorkSummary") ||
+        enabledSet.has("clientPortfolio") ||
         enabledSet.has("attentionCenter") ||
         enabledSet.has("projectHealth")) && (
         <section
@@ -162,15 +165,22 @@ export function RoleBasedDashboard({
           className="grid gap-4 lg:grid-cols-12"
         >
           {enabledSet.has("myWorkSummary") ? (
-            <div className="lg:col-span-7">
+            <div className={enabledSet.has("projectHealth") ? "lg:col-span-7" : "lg:col-span-12"}>
               <MyWorkSummaryWidget
                 tasks={payload.tasks}
                 projectMap={projectMap}
                 todayIso={payload.todayIso}
               />
             </div>
+          ) : enabledSet.has("clientPortfolio") ? (
+            <div className={enabledSet.has("projectHealth") ? "lg:col-span-7" : "lg:col-span-12"}>
+              <ClientPortfolioWidget
+                clients={payload.clients}
+                projects={payload.projects}
+              />
+            </div>
           ) : enabledSet.has("attentionCenter") ? (
-            <div className="lg:col-span-7">
+            <div className={enabledSet.has("projectHealth") ? "lg:col-span-7" : "lg:col-span-12"}>
               <AttentionCenter
                 items={metrics.attentionItems}
                 isEmptyWorkspace={metrics.isEmptyWorkspace}
@@ -188,6 +198,11 @@ export function RoleBasedDashboard({
             </div>
           )}
         </section>
+      )}
+
+      {/* 3C. Department Manager Leave Requests Widget */}
+      {enabledSet.has("leaveRequests") && (
+        <LeaveSummaryWidget leaves={payload.leaves} memberMap={memberMap} />
       )}
 
       {/* 4. Closer Look & Action: Task Monitoring + Interactive Trend Chart */}
