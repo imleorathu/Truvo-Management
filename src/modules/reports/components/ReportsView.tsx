@@ -5,13 +5,13 @@ import { Download } from "lucide-react";
 import { Button, Card, StatusPill } from "@/components/ui";
 import { StatCard } from "@/components/stat-card";
 import { SegmentedControl } from "@/components/apple/segmented-control";
-import { formatCurrency, formatMinutes } from "@/utils";
+import { formatCurrency, formatMinutes, getLocalWorkDate } from "@/utils";
 import type { ReportsPayload, ReportTab } from "../types/report.types";
 
 export function ReportsView({ data }: { data: ReportsPayload }) {
   const [tab, setTab] = useState<ReportTab>("projects");
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getLocalWorkDate();
   const completedTasks = data.tasks.filter((t) => t.status === "completed").length;
   const overdueTasks = data.tasks.filter(
     (t) => t.due_date && t.due_date < today && t.status !== "completed"

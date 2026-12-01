@@ -6,7 +6,7 @@ import { Check, Coffee, LogIn, LogOut, MessageSquare, X } from "lucide-react";
 import { Button, Card, Input, Select, StatusPill } from "@/components/ui";
 import { StatCard } from "@/components/stat-card";
 import { SegmentedControl } from "@/components/apple/segmented-control";
-import { cn, formatMinutes } from "@/utils";
+import { cn, formatMinutes, formatMonthYearInTz, formatTimeInTz } from "@/utils";
 import { useAttendance } from "../hooks/useAttendance";
 import type { AttendancePageData } from "../types/attendance.types";
 
@@ -64,12 +64,12 @@ export function AttendanceView({ data }: { data: AttendancePageData }) {
   ).length;
 
   const calendarDays = useMemo(() => {
-    const now = new Date();
+    const anchor = new Date(`${data.todayDate}T12:00:00Z`);
     return eachDayOfInterval({
-      start: startOfMonth(now),
-      end: endOfMonth(now),
+      start: startOfMonth(anchor),
+      end: endOfMonth(anchor),
     });
-  }, []);
+  }, [data.todayDate]);
 
   const myRecordByDate = useMemo(
     () => Object.fromEntries(myRecords.map((r) => [r.work_date, r])),
@@ -104,7 +104,7 @@ export function AttendanceView({ data }: { data: AttendancePageData }) {
           }
           detail={
             data.myTodayRecord
-              ? `In at ${format(new Date(data.myTodayRecord.clock_in_at), "HH:mm")}`
+              ? `In at ${formatTimeInTz(data.myTodayRecord.clock_in_at)}`
               : "Cutoff 09:15 local time"
           }
         />
@@ -129,11 +129,11 @@ export function AttendanceView({ data }: { data: AttendancePageData }) {
               {data.myTodayRecord ? (
                 <>
                   <span>
-                    Clocked in {format(new Date(data.myTodayRecord.clock_in_at), "HH:mm")}
+                    Clocked in {formatTimeInTz(data.myTodayRecord.clock_in_at)}
                   </span>
                   {data.myTodayRecord.clock_out_at && (
                     <span>
-                      · Out {format(new Date(data.myTodayRecord.clock_out_at), "HH:mm")}
+                      · Out {formatTimeInTz(data.myTodayRecord.clock_out_at)}
                     </span>
                   )}
                   {data.myTodayRecord.break_minutes > 0 && (
@@ -326,9 +326,9 @@ export function AttendanceView({ data }: { data: AttendancePageData }) {
                         )}
                       </td>
                       <td className="px-5 py-3.5 font-mono text-[12px] text-secondary">
-                        {format(new Date(r.clock_in_at), "HH:mm")} →{" "}
+                        {formatTimeInTz(r.clock_in_at)} →{" "}
                         {r.clock_out_at
-                          ? format(new Date(r.clock_out_at), "HH:mm")
+                          ? formatTimeInTz(r.clock_out_at)
                           : "Active"}
                       </td>
                       <td className="px-5 py-3.5 font-mono text-[12px] text-ink">
@@ -392,7 +392,7 @@ export function AttendanceView({ data }: { data: AttendancePageData }) {
         <Card className="p-6">
           <div className="mb-4 flex items-center justify-between">
             <h3 className="text-[15px] font-medium text-ink">
-              Your {format(new Date(), "MMMM yyyy")} attendance calendar
+              Your {formatMonthYearInTz(data.todayDate)} attendance calendar
             </h3>
             <span className="font-mono text-[12px] text-muted">
               {myMonthlyDays} shifts · {formatMinutes(myMonthlyMinutes)}

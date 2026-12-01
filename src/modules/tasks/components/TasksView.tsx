@@ -21,7 +21,7 @@ import {
 import { ConfirmDialog, EmptyState } from "@/components/shared";
 import { SegmentedControl } from "@/components/apple/segmented-control";
 import { SlideOverSheet } from "@/components/apple/slide-over-sheet";
-import { APPLE_SPRING_DEFAULT } from "@/utils";
+import { APPLE_SPRING_DEFAULT, formatShortDateTimeInTz } from "@/utils";
 import {
   CheckSquare,
   LayoutGrid,
@@ -35,7 +35,6 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { format } from "date-fns";
 import { useTaskBoard } from "../hooks/useTaskBoard";
 import type {
   TaskChecklistItem,
@@ -572,7 +571,7 @@ export function TasksView({
                       <div className="flex items-center justify-between">
                         <span className="font-medium text-ink">{c.author_name}</span>
                         <span className="font-mono text-[11px] text-muted">
-                          {format(new Date(c.created_at), "dd MMM, HH:mm")}
+                          {formatShortDateTimeInTz(c.created_at)}
                         </span>
                       </div>
                       <p className="mt-1 text-secondary">{c.body}</p>

@@ -2,17 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { StatusPill } from "@/components/ui";
-import { format } from "date-fns";
+import { formatDateInTz, formatDateTimeInTz } from "@/utils";
 import { ArrowUpDown, Search } from "lucide-react";
 
 function display(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}(T.*)?$/.test(value)) {
-    const d = new Date(value);
-    if (!Number.isNaN(d.getTime())) {
-      return format(d, value.includes("T") ? "dd MMM yyyy, HH:mm" : "dd MMM yyyy");
-    }
+    return value.includes("T") ? formatDateTimeInTz(value) : formatDateInTz(value);
   }
   if (typeof value === "string" && value.length > 48) {
     return value.slice(0, 45) + "...";

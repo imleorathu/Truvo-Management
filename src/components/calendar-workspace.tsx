@@ -17,6 +17,7 @@ import {
   subMonths,
 } from "date-fns";
 import { toast } from "sonner";
+import { getLocalWorkDate } from "@/utils";
 
 export type UnifiedCalendarItem = {
   id: string;
@@ -38,8 +39,9 @@ export function CalendarWorkspace({
   clients: { id: string; name: string }[];
   projects: { id: string; title: string }[];
 }) {
+  const todayIso = getLocalWorkDate();
   const [view, setView] = useState<ViewMode>("monthly");
-  const [anchor, setAnchor] = useState(new Date());
+  const [anchor, setAnchor] = useState(() => new Date(`${todayIso}T12:00:00Z`));
   const [typeFilter, setTypeFilter] = useState("all");
   const [showCreate, setShowCreate] = useState(false);
 
@@ -197,7 +199,7 @@ export function CalendarWorkspace({
             {monthDays.map((day) => {
               const iso = format(day, "yyyy-MM-dd");
               const dayItems = filtered.filter((i) => i.date === iso);
-              const isToday = iso === format(new Date(), "yyyy-MM-dd");
+              const isToday = iso === todayIso;
               return (
                 <div key={iso} className={cn("min-h-[92px] rounded-xl border p-2", isToday ? "border-brand bg-brand/5" : "border-line bg-surface-muted/40")}>
                   <div className={cn("text-[11px] font-bold", isToday ? "text-brand" : "text-muted")}>{format(day, "d")}</div>

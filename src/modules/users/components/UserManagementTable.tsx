@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, Search, Trash2, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Card, FieldLabel, Input, ParticleButton, StatusPill } from "@/components/ui";
+import { formatDateInTz } from "@/utils";
 import { evaluateDeleteUserPermission } from "../delete-user-rules";
 
 export interface ManagedUserRow {
@@ -356,7 +357,7 @@ export function UserManagementTable({
                     </div>
                   </div>
                   <span className="font-mono text-[11px] text-muted">
-                    Deleted {new Date(item.deletedAt).toLocaleDateString()}
+                    Deleted {formatDateInTz(item.deletedAt)}
                   </span>
                 </div>
               ))

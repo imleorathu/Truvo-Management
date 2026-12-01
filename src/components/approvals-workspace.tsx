@@ -5,7 +5,7 @@ import { createApproval, decideApproval } from "@/lib/actions";
 import { sanitizeHttpUrl } from "@/utils/url";
 import { Button, Card, EmptyState, FieldLabel, Input, Select, StatusPill, SubmitButton, Textarea } from "@/components/ui";
 import { CheckCircle2, FileText, RotateCcw, Send, Plus } from "lucide-react";
-import { format } from "date-fns";
+import { formatShortDateTimeInTz } from "@/utils";
 import { toast } from "sonner";
 
 type ApprovalRow = {
@@ -252,7 +252,7 @@ export function ApprovalsWorkspace({
                             <b className="text-ink">v{h.version}</b> · {h.decision.replaceAll("_", " ")}
                             {h.notes ? ` — ${h.notes}` : ""}
                           </span>
-                          <span>{format(new Date(h.created_at), "dd MMM, HH:mm")}</span>
+                          <span>{formatShortDateTimeInTz(h.created_at)}</span>
                         </div>
                       ))}
                     </div>

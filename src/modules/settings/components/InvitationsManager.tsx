@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Card, FieldLabel, Input, StatusPill } from "@/components/ui";
+import { formatDateInTz } from "@/utils";
 
 type InvitationItem = {
   id: string;
@@ -290,7 +291,7 @@ export function InvitationsManager({
                     </td>
                     <td className="px-4 py-3.5 text-secondary">{item.invitedByName}</td>
                     <td className="px-4 py-3.5 font-mono text-[12px] text-muted">
-                      {new Date(item.expiresAt).toLocaleDateString()}
+                      {formatDateInTz(item.expiresAt)}
                     </td>
                     <td className="px-4 py-3.5">
                       <StatusPill value={item.status} />

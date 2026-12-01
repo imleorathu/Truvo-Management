@@ -6,6 +6,7 @@ import { Button, Card, EmptyState, FieldLabel, Input, ParticleButton, Select, St
 import { Plus, Printer, CreditCard, X } from "lucide-react";
 import { toast } from "sonner";
 import { TruvoLogo } from "@/components/brand/truvo-logo";
+import { formatNumberStable, getLocalWorkDate } from "@/utils";
 
 type InvoiceRow = {
   id: string;
@@ -62,7 +63,7 @@ export function InvoicesClient({
             }}
             className="mt-4 grid gap-4 md:grid-cols-3"
           >
-            <div><FieldLabel>Invoice Number *</FieldLabel><Input name="invoice_number" required defaultValue={`TRV-${new Date().getFullYear()}-${String(invoices.length + 1).padStart(3, "0")}`} /></div>
+            <div><FieldLabel>Invoice Number *</FieldLabel><Input name="invoice_number" required defaultValue={`TRV-${getLocalWorkDate().slice(0, 4)}-${String(invoices.length + 1).padStart(3, "0")}`} /></div>
             <div>
               <FieldLabel>Client</FieldLabel>
               <Select name="client_id" defaultValue="">
@@ -138,9 +139,9 @@ export function InvoicesClient({
                     <tr key={inv.id} className="hover:bg-surface-muted/60">
                       <td className="px-5 py-3.5 font-medium text-ink">{inv.invoice_number}</td>
                       <td className="px-5 py-3.5 text-ink">{inv.client_name ?? "—"}</td>
-                      <td className="px-5 py-3.5 font-bold text-ink">{inv.currency} {Math.round(netTotal).toLocaleString()}</td>
+                      <td className="px-5 py-3.5 font-bold text-ink">{inv.currency} {formatNumberStable(Math.round(netTotal))}</td>
                       <td className="px-5 py-3.5 text-muted">
-                        Paid {inv.paid_total.toLocaleString()} · Due <b className="text-brand">{Math.round(balance).toLocaleString()}</b>
+                        Paid {formatNumberStable(inv.paid_total)} · Due <b className="text-brand">{formatNumberStable(Math.round(balance))}</b>
                       </td>
                       <td className="px-5 py-3.5 text-muted">{inv.due_date ?? "—"}</td>
                       <td className="px-5 py-3.5">
@@ -205,7 +206,7 @@ export function InvoicesClient({
                 </Select>
               </div>
               <div><FieldLabel>Reference</FieldLabel><Input name="reference" placeholder="Bank slip / transaction ID" /></div>
-              <div><FieldLabel>Payment Date</FieldLabel><Input name="paid_at" type="date" defaultValue={new Date().toISOString().slice(0, 10)} /></div>
+              <div><FieldLabel>Payment Date</FieldLabel><Input name="paid_at" type="date" defaultValue={getLocalWorkDate()} /></div>
               <ParticleButton type="submit" className="w-full" pendingLabel="Saving..." successLabel="Saved">Save Payment</ParticleButton>
             </form>
           </Card>

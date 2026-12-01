@@ -1,8 +1,12 @@
 "use client";
 
-import { format, parseISO } from "date-fns";
 import { RefreshCw } from "lucide-react";
-import { cn } from "@/utils";
+import {
+  cn,
+  formatTimeInTz,
+  formatWeekdayDateInTz,
+  getHourInTz,
+} from "@/utils";
 import { DashboardFilters } from "./DashboardFilters";
 import type {
   DashboardFiltersState,
@@ -61,17 +65,10 @@ export function DashboardHeader({
   onExitSample,
 }: DashboardHeaderProps) {
   const firstName = userFullName.trim().split(/\s+/)[0] || "Team";
-  const parsedToday = parseISO(todayIso);
-  const parsedFetched = parseISO(fetchedAt);
-  const dateLabel = Number.isNaN(parsedToday.getTime())
-    ? todayIso
-    : format(parsedToday, "EEE, dd MMM yyyy");
-  const updatedLabel = Number.isNaN(parsedFetched.getTime())
-    ? "just now"
-    : format(parsedFetched, "HH:mm");
-  const greeting = greetingForHour(
-    Number.isNaN(parsedFetched.getTime()) ? 10 : parsedFetched.getHours()
-  );
+  const dateLabel = formatWeekdayDateInTz(todayIso);
+  const updatedTime = formatTimeInTz(fetchedAt);
+  const updatedLabel = updatedTime === "—" ? "just now" : updatedTime;
+  const greeting = greetingForHour(getHourInTz(fetchedAt));
 
   return (
     <header className="space-y-3">

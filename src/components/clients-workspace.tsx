@@ -7,6 +7,7 @@ import { Button, Card, EmptyState, FieldLabel, Input, ParticleButton, Select, St
 import { SegmentedControl } from "@/components/apple/segmented-control";
 import { ArrowUpRight, Plus, Search, Trash2, Building2 } from "lucide-react";
 import { toast } from "sonner";
+import { formatNumberStable } from "@/utils";
 
 type ClientRow = {
   id: string;
@@ -249,7 +250,7 @@ export function ClientsWorkspace({
                       {c.account_manager_id ? memberMap[c.account_manager_id] ?? "Assigned" : "Unassigned"}
                     </td>
                     <td className="px-5 py-4 font-bold text-ink">
-                      {c.contract_value ? `LKR ${Number(c.contract_value).toLocaleString()}` : "—"}
+                      {c.contract_value ? `LKR ${formatNumberStable(Number(c.contract_value))}` : "—"}
                     </td>
                     <td className="px-5 py-4">
                       <StatusPill value={c.status} />

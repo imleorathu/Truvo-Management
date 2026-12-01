@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, Clock, ShieldAlert, ShieldCheck, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { TruvoLogo } from "@/components/brand/truvo-logo";
+import { formatDateTimeInTz } from "@/utils";
 
 type VerifyResponse = {
   valid: boolean;
@@ -186,7 +187,7 @@ export function InviteAcceptView({ token }: { token: string }) {
               {invite.expiresAt && (
                 <div className="flex items-center gap-2 text-[12px] text-neutral-500">
                   <Clock size={13} />
-                  Expires {new Date(invite.expiresAt).toLocaleString()}
+                  Expires {formatDateTimeInTz(invite.expiresAt)}
                 </div>
               )}
 

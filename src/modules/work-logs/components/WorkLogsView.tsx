@@ -19,7 +19,7 @@ import {
   StatusPill,
 } from "@/components/ui";
 import { StatCard } from "@/components/stat-card";
-import { formatMinutes } from "@/utils";
+import { formatMinutes, getLocalWorkDate } from "@/utils";
 import { CheckCircle2, Play, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTimeTracker } from "../hooks/useTimeTracker";
@@ -59,9 +59,9 @@ export function WorkLogsView({
   const billableRatio =
     totalMinutes > 0 ? Math.round((totalBillableMin / totalMinutes) * 100) : 0;
 
-  // Weekly timesheet breakdown (Mon-Sun of current week)
+  const todayIso = getLocalWorkDate();
   const weeklyDays = useMemo(() => {
-    const now = new Date();
+    const now = new Date(`${todayIso}T12:00:00Z`);
     return eachDayOfInterval({
       start: startOfWeek(now, { weekStartsOn: 1 }),
       end: endOfWeek(now, { weekStartsOn: 1 }),
@@ -72,7 +72,7 @@ export function WorkLogsView({
         .reduce((sum, e) => sum + e.duration_minutes, 0);
       return { iso, label: format(d, "EEE dd"), minutes };
     });
-  }, [filteredEntries]);
+  }, [filteredEntries, todayIso]);
   const maxDayMinutes = Math.max(60, ...weeklyDays.map((d) => d.minutes));
 
   return (
@@ -234,7 +234,7 @@ export function WorkLogsView({
               name="work_date"
               type="date"
               required
-              defaultValue={new Date().toISOString().slice(0, 10)}
+              defaultValue={todayIso}
             />
           </div>
           <div className="flex items-center justify-between md:col-span-5">

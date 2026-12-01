@@ -7,6 +7,7 @@ import { SegmentedControl } from "@/components/apple/segmented-control";
 import { CalendarDays, ChevronLeft, ChevronRight, List, Plus } from "lucide-react";
 import { addMonths, eachDayOfInterval, endOfMonth, format, startOfMonth, subMonths } from "date-fns";
 import { toast } from "sonner";
+import { getLocalWorkDate } from "@/utils";
 
 type ContentRow = {
   id: string;
@@ -28,7 +29,8 @@ export function ContentCalendarClient({
   clients: { id: string; name: string }[];
   openNewDefault?: boolean;
 }) {
-  const [monthDate, setMonthDate] = useState(new Date());
+  const todayIso = getLocalWorkDate();
+  const [monthDate, setMonthDate] = useState(() => new Date(`${todayIso}T12:00:00Z`));
   const [view, setView] = useState<"calendar" | "list">("calendar");
   const [platformFilter, setPlatformFilter] = useState("all");
   const [showCreate, setShowCreate] = useState(openNewDefault);
@@ -106,7 +108,7 @@ export function ContentCalendarClient({
                 {["Instagram", "Facebook", "TikTok", "YouTube", "LinkedIn", "Website"].map((p) => <option key={p} value={p}>{p}</option>)}
               </Select>
             </div>
-            <div><FieldLabel>Publish Date *</FieldLabel><Input name="publish_date" type="date" required defaultValue={format(new Date(), "yyyy-MM-dd")} /></div>
+            <div><FieldLabel>Publish Date *</FieldLabel><Input name="publish_date" type="date" required defaultValue={todayIso} /></div>
             <div>
               <FieldLabel>Client</FieldLabel>
               <Select name="client_id" defaultValue="">
@@ -155,7 +157,7 @@ export function ContentCalendarClient({
             {days.map((day) => {
               const iso = format(day, "yyyy-MM-dd");
               const dayItems = filtered.filter((i) => i.publish_date === iso);
-              const isToday = iso === format(new Date(), "yyyy-MM-dd");
+              const isToday = iso === todayIso;
               return (
                 <div
                   key={iso}

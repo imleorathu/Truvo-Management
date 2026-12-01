@@ -36,7 +36,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { differenceInDays, format } from "date-fns";
+import { differenceInDays } from "date-fns";
+import { formatDateInTz, formatNumberStable, formatShortDateInTz } from "@/utils";
 import { useProjectFilters } from "../hooks/useProjectFilters";
 import type {
   ProjectOption,
@@ -350,7 +351,7 @@ export function ProjectsView({
                       </div>
                       <div className="mt-3 flex items-center justify-between border-t border-line pt-2.5">
                         <span className="font-mono text-[12px] text-ink">
-                          {p.budget ? `LKR ${Number(p.budget).toLocaleString()}` : "—"}
+                          {p.budget ? `LKR ${formatNumberStable(Number(p.budget))}` : "—"}
                         </span>
                         <div className="flex items-center gap-1">
                           <button
@@ -441,7 +442,7 @@ export function ProjectsView({
                       {p.start_date ?? "—"} → {p.due_date ?? "—"}
                     </td>
                     <td className="px-5 py-3.5 font-mono text-[12px] text-ink">
-                      {p.budget ? `LKR ${Number(p.budget).toLocaleString()}` : "—"}
+                      {p.budget ? `LKR ${formatNumberStable(Number(p.budget))}` : "—"}
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       <div className="inline-flex gap-1.5">
@@ -483,7 +484,7 @@ export function ProjectsView({
                   className="rounded-[10px] border border-line bg-surface-muted p-4 transition hover:border-brand"
                 >
                   <div className="font-mono text-[12px] text-brand">
-                    {format(new Date(p.due_date!), "dd MMM yyyy")}
+                    {formatDateInTz(p.due_date)}
                   </div>
                   <div className="mt-1 text-sm font-medium text-ink">{p.title}</div>
                   <div className="mt-2 flex items-center justify-between">
@@ -520,8 +521,8 @@ export function ProjectsView({
                       className="flex h-full items-center justify-between rounded-[6px] bg-brand px-3 font-mono text-[11px] font-medium text-[#080808]"
                       style={{ width: `${widthPct}%` }}
                     >
-                      <span className="truncate">{format(start, "dd MMM")}</span>
-                      <span className="truncate">{format(end, "dd MMM")}</span>
+                      <span className="truncate">{formatShortDateInTz(start)}</span>
+                      <span className="truncate">{formatShortDateInTz(end)}</span>
                     </div>
                   </div>
                 </div>

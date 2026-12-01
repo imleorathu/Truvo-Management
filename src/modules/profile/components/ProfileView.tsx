@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { format } from "date-fns";
 import { Camera, KeyRound, Moon, Sun, Trash2, User } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Card, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea } from "@/components/ui";
@@ -9,7 +8,7 @@ import { StatCard } from "@/components/stat-card";
 import { useTheme } from "@/hooks";
 import { createClient } from "@/services/supabase/client";
 import { updateMyProfile } from "@/lib/actions";
-import { formatMinutes } from "@/utils";
+import { formatDateInTz, formatDateTimeInTz, formatMinutes } from "@/utils";
 import type { ProfilePageData } from "../types/profile.types";
 
 export function ProfileView({ data }: { data: ProfilePageData }) {
@@ -175,7 +174,7 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
             </p>
             <p className="mt-0.5 font-mono text-[12px] text-muted">
               {profile.email}
-              {profile.created_at ? ` · Joined ${format(new Date(profile.created_at), "dd MMM yyyy")}` : ""}
+              {profile.created_at ? ` · Joined ${formatDateInTz(profile.created_at)}` : ""}
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {selectedFile ? (
@@ -437,7 +436,7 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
                   {act.summary ?? act.action.replaceAll("_", " ")}
                 </span>
                 <span className="shrink-0 font-mono text-[11px] text-muted">
-                  {format(new Date(act.created_at), "dd MMM yyyy, HH:mm")}
+                  {formatDateTimeInTz(act.created_at)}
                 </span>
               </div>
             ))

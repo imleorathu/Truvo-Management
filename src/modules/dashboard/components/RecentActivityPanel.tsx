@@ -2,10 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { format, parseISO } from "date-fns";
 import { Activity, ArrowUpRight, CalendarDays } from "lucide-react";
 import { Card } from "@/components/ui";
-import { cn } from "@/utils";
+import { cn, formatShortDateTimeInTz } from "@/utils";
 import type { DashboardActivityRow } from "../types/dashboard.types";
 
 type DeadlineRow = {
@@ -81,10 +80,8 @@ export function RecentActivityPanel({
         ) : (
           <div className="divide-y divide-line">
             {activities.slice(0, 7).map((act) => {
-              const parsed = parseISO(act.created_at);
-              const ts = Number.isNaN(parsed.getTime())
-                ? ""
-                : format(parsed, "dd MMM HH:mm");
+              const formatted = formatShortDateTimeInTz(act.created_at);
+              const ts = formatted === "—" ? "" : formatted.replace(",", "");
               const category = (act.entity_type ?? act.action.split(".")[0] ?? "system")
                 .replaceAll("_", " ");
               return (
