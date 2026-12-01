@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill, SubmitButton } from "@/components/ui";
 import { createExpense, deleteExpense } from "@/lib/actions";
@@ -8,9 +8,7 @@ import { Trash2 } from "lucide-react";
 
 export default async function ExpensesPage() {
   const ctx = await getWorkspaceContext();
-  if (!["owner", "admin", "finance_manager"].includes(ctx.role)) {
-    redirect("/dashboard");
-  }
+  requirePermission(ctx, "expenses.view");
   const supabase = await createClient();
 
   const [expensesRes, projectsRes] = await Promise.all([

@@ -1,4 +1,5 @@
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { Card, StatusPill } from "@/components/ui";
 import { ShieldCheck } from "lucide-react";
@@ -17,6 +18,7 @@ const MATRIX = [
 
 export default async function RolesPage() {
   const ctx = await getWorkspaceContext();
+  requirePermission(ctx, "roles.manage");
 
   return (
     <div className="space-y-6">

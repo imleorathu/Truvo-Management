@@ -138,7 +138,7 @@ export function SlideOverSheet({
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
             className={cn(
-              "relative z-10 h-full w-full overflow-hidden shadow-[0_24px_80px_rgba(8,8,8,0.35)]",
+              "relative z-10 h-full w-full overflow-hidden bg-surface text-ink shadow-[0_24px_80px_rgba(8,8,8,0.35)]",
               side === "right" ? "border-l border-line" : "border-r border-white/10",
               widthClass
             )}

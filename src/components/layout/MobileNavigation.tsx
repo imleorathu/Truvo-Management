@@ -3,12 +3,14 @@
 import { SlideOverSheet } from "@/components/apple/slide-over-sheet";
 import { AppSidebar } from "./AppSidebar";
 import type { WorkspaceOrg } from "@/types";
+import type { Permission } from "@/lib/rbac/permissions";
 
 export function MobileNavigation({
   open,
   onClose,
   pathname,
   role,
+  permissions,
   organizationName,
   workspaces,
 }: {
@@ -16,6 +18,7 @@ export function MobileNavigation({
   onClose: () => void;
   pathname: string;
   role: string;
+  permissions: Permission[];
   organizationName: string;
   workspaces: WorkspaceOrg[];
 }) {
@@ -30,6 +33,7 @@ export function MobileNavigation({
         <AppSidebar
           pathname={pathname}
           role={role}
+          permissions={permissions}
           organizationName={organizationName}
           workspaces={workspaces}
           collapsed={false}

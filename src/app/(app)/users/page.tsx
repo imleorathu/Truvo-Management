@@ -2,6 +2,7 @@ import { format } from "date-fns";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/services/supabase/admin";
 import { getWorkspaceContext, requireInternalAccess } from "@/services/supabase/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { Card, StatusPill } from "@/components/ui";
 import { InviteMemberForm } from "@/components/invite-member-form";
@@ -14,6 +15,7 @@ import {
 export default async function UsersPage() {
   const ctx = await getWorkspaceContext();
   requireInternalAccess(ctx);
+  requirePermission(ctx, "users.manage");
 
   const supabase = await createClient();
   const isAdmin = ["owner", "admin"].includes(ctx.role);

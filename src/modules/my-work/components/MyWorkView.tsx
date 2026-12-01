@@ -451,7 +451,7 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
         widthClass="max-w-xl"
       >
         {selectedTask && (
-          <div className="flex h-full flex-col">
+          <div className="flex h-full flex-col p-4 sm:p-6">
             {/* Header */}
             <div className="flex items-start justify-between gap-3 border-b border-line pb-4">
               <div className="min-w-0">
@@ -484,7 +484,7 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
               </button>
             </div>
 
-            <div className="flex-1 space-y-6 overflow-y-auto py-5">
+            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto py-5">
               {/* Description */}
               {selectedTask.description && (
                 <div className="rounded-[10px] border border-line bg-surface-muted/60 p-4 text-[13px] leading-6 text-ink">

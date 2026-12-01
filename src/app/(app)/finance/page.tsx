@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { Card, StatusPill } from "@/components/ui";
 import { StatCard } from "@/components/stat-card";
@@ -9,9 +9,7 @@ import { ArrowUpRight, FileText, Receipt, Repeat, Wallet } from "lucide-react";
 
 export default async function FinancePage() {
   const ctx = await getWorkspaceContext();
-  if (!["owner", "admin", "finance_manager"].includes(ctx.role)) {
-    redirect("/dashboard");
-  }
+  requirePermission(ctx, "finance.view");
   const supabase = await createClient();
 
   const [invoicesRes, paymentsRes, expensesRes, retainersRes, projectsRes, timeRes] =

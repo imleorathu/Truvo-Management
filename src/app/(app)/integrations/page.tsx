@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { Card, FieldLabel, Input, ParticleButton, StatusPill } from "@/components/ui";
 import { saveIntegrationConfig } from "@/lib/actions";
@@ -15,6 +16,7 @@ const PROVIDERS = [
 
 export default async function IntegrationsPage() {
   const ctx = await getWorkspaceContext();
+  requirePermission(ctx, "integrations.manage");
   const supabase = await createClient();
   const isAdmin = ["owner", "admin"].includes(ctx.role);
 

@@ -134,12 +134,39 @@ export type DashboardActivityRow = {
   created_at: string;
 };
 
+import type { DashboardPresetKey, Permission } from "@/lib/rbac/permissions";
+
+export type DashboardFinanceInvoiceRow = {
+  id: string;
+  invoice_number: string;
+  amount: number;
+  currency: string;
+  status: string;
+  due_date: string | null;
+  client_name: string;
+};
+
+export type DashboardFinanceSummary = {
+  totalBilled: number;
+  totalCollected: number;
+  outstandingAmount: number;
+  paidInvoiceCount: number;
+  pendingInvoiceCount: number;
+  totalExpenses: number;
+  activeRetainerMrr: number;
+  activeRetainerCount: number;
+  netMargin: number;
+  recentInvoices: DashboardFinanceInvoiceRow[];
+};
+
 export type DashboardPayload = {
   organizationName: string;
   userId: string;
   userFullName: string;
   role: string;
   roleTier: DashboardRoleTier;
+  permissions?: Permission[];
+  dashboardPreset?: DashboardPresetKey;
   todayIso: string;
   fetchedAt: string;
   isSample?: boolean;
@@ -154,6 +181,7 @@ export type DashboardPayload = {
   workLogs: DashboardWorkLogRow[];
   milestones: DashboardMilestoneRow[];
   activities: DashboardActivityRow[];
+  finance?: DashboardFinanceSummary | null;
 };
 
 export type DateRangeWindow = {

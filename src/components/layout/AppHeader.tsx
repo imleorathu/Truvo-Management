@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { Bot, Menu, Moon, Plus, Sun } from "lucide-react";
-import { QUICK_CREATE_ITEMS } from "@/config/navigation";
+import { filterQuickCreateByPermissions } from "@/config/navigation";
+import { hasPermission, type Permission } from "@/lib/rbac/permissions";
 import { TruvoLogo } from "@/components/brand/truvo-logo";
 import { GlobalSearch } from "@/components/shared/GlobalSearch";
 import { NotificationCenter } from "@/components/shared/NotificationCenter";
@@ -15,6 +16,7 @@ import type { NotificationItem } from "@/types";
 export function AppHeader({
   pathname,
   role,
+  permissions,
   dark,
   userFullName,
   userEmail,
@@ -30,6 +32,7 @@ export function AppHeader({
 }: {
   pathname: string;
   role: string;
+  permissions: Permission[];
   dark: boolean;
   userFullName: string;
   userEmail?: string;
@@ -43,6 +46,8 @@ export function AppHeader({
   onToggleNotif: () => void;
   onToggleProfile: () => void;
 }) {
+  const quickCreateItems = filterQuickCreateByPermissions(permissions);
+  const canUseAssistant = hasPermission(permissions, "ai.view");
   return (
     <header className="studio-bar sticky top-0 z-20 flex h-16 items-center justify-between gap-4 px-4 lg:px-8">
       <div className="flex min-w-0 items-center gap-3">
@@ -65,7 +70,7 @@ export function AppHeader({
       </div>
 
       <div className="flex items-center gap-2">
-        {role !== "client" && (
+        {role !== "client" && quickCreateItems.length > 0 && (
           <div className="relative">
             <button
               onClick={onToggleQuickCreate}
@@ -83,7 +88,7 @@ export function AppHeader({
                   transition={APPLE_SPRING_SNAPPY}
                   className="studio-popover absolute right-0 top-full z-40 mt-2 w-48 rounded-[12px] p-1"
                 >
-                  {QUICK_CREATE_ITEMS.map((item) => (
+                  {quickCreateItems.map((item) => (
                     <Link
                       key={item.href}
                       href={item.href}
@@ -98,7 +103,7 @@ export function AppHeader({
           </div>
         )}
 
-        {role !== "client" && (
+        {canUseAssistant && (
           <Link
             href="/ai-assistant"
             className="apple-press hidden h-9 items-center gap-2 rounded-[8px] border border-line bg-surface px-3 text-[13px] text-secondary hover:text-ink sm:inline-flex"

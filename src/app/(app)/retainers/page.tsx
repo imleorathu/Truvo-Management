@@ -1,16 +1,14 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill, SubmitButton, Textarea } from "@/components/ui";
 import { addClientService, updateRetainerStatus } from "@/lib/actions";
 
 export default async function RetainersPage() {
   const ctx = await getWorkspaceContext();
-  if (!["owner", "admin", "finance_manager"].includes(ctx.role)) {
-    redirect("/dashboard");
-  }
+  requirePermission(ctx, "retainers.view");
   const supabase = await createClient();
 
   const [retainersRes, clientsRes] = await Promise.all([

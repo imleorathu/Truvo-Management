@@ -8,6 +8,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
       userEmail={ctx.user.email}
       userFullName={ctx.user.fullName}
       role={ctx.role}
+      permissions={ctx.permissions}
       organizationName={ctx.organizationName}
       workspaces={ctx.workspaces}
       notifications={ctx.notifications}

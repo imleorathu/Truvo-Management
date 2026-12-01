@@ -9,12 +9,14 @@ import { AppHeader } from "./AppHeader";
 import { MobileNavigation } from "./MobileNavigation";
 import { NavigationProgress } from "./NavigationProgress";
 import type { NotificationItem, WorkspaceOrg } from "@/types";
+import type { Permission } from "@/lib/rbac/permissions";
 
 export function AppLayout({
   children,
   userEmail,
   userFullName,
   role,
+  permissions,
   organizationName,
   workspaces,
   notifications,
@@ -23,6 +25,7 @@ export function AppLayout({
   userEmail?: string;
   userFullName: string;
   role: string;
+  permissions: Permission[];
   organizationName: string;
   workspaces: WorkspaceOrg[];
   notifications: NotificationItem[];
@@ -74,6 +77,7 @@ export function AppLayout({
         <AppSidebar
           pathname={pathname}
           role={role}
+          permissions={permissions}
           organizationName={organizationName}
           workspaces={workspaces}
           collapsed={collapsed}
@@ -86,6 +90,7 @@ export function AppLayout({
         onClose={() => setMobileOpen(false)}
         pathname={pathname}
         role={role}
+        permissions={permissions}
         organizationName={organizationName}
         workspaces={workspaces}
       />
@@ -94,6 +99,7 @@ export function AppLayout({
         <AppHeader
           pathname={pathname}
           role={role}
+          permissions={permissions}
           dark={dark}
           userFullName={userFullName}
           userEmail={userEmail}

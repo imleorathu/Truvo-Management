@@ -1,3 +1,5 @@
+import type { DashboardPresetKey, Permission } from "@/lib/rbac/permissions";
+
 export type WorkspaceOrg = {
   id: string;
   name: string;
@@ -18,6 +20,9 @@ export type WorkspaceContext = {
   organizationId: string;
   organizationName: string;
   role: string;
+  roles: string[];
+  permissions: Permission[];
+  dashboardPreset: DashboardPresetKey;
   workspaces: WorkspaceOrg[];
   notifications: NotificationItem[];
 };

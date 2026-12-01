@@ -1,5 +1,6 @@
 import { subDays, format } from "date-fns";
 import { createClient } from "@/services/supabase/server";
+import { hasPermission } from "@/lib/rbac/permissions";
 import { getLocalWorkDate } from "@/utils";
 import type { WorkspaceContext } from "@/types";
 import type {
@@ -8,6 +9,7 @@ import type {
   DashboardAttendanceRow,
   DashboardClientRow,
   DashboardDepartmentRow,
+  DashboardFinanceSummary,
   DashboardLeaveRow,
   DashboardMemberRow,
   DashboardMilestoneRow,
@@ -228,12 +230,86 @@ export async function getDashboardData(
     created_at: a.created_at,
   }));
 
+  // Load real financial metrics ONLY when the user holds finance.view permission
+  let finance: DashboardFinanceSummary | null = null;
+  if (hasPermission(ctx.permissions, "finance.view")) {
+    const [invRes, payRes, expRes, retRes] = await Promise.all([
+      supabase
+        .from("invoices")
+        .select("id, invoice_number, amount, currency, status, due_date, clients(name)")
+        .eq("organization_id", ctx.organizationId)
+        .order("created_at", { ascending: false })
+        .limit(100),
+      supabase
+        .from("payments")
+        .select("amount")
+        .eq("organization_id", ctx.organizationId)
+        .limit(200),
+      supabase
+        .from("expenses")
+        .select("amount")
+        .eq("organization_id", ctx.organizationId)
+        .limit(200),
+      supabase
+        .from("client_services")
+        .select("monthly_fee, additional_charges, status")
+        .eq("organization_id", ctx.organizationId)
+        .limit(100),
+    ]);
+
+    const invoices = invRes.data ?? [];
+    const totalBilled = invoices.reduce((s, i) => s + Number(i.amount ?? 0), 0);
+    const totalCollected = (payRes.data ?? []).reduce(
+      (s, p) => s + Number(p.amount ?? 0),
+      0
+    );
+    const paidInvoiceCount = invoices.filter((i) => i.status === "paid").length;
+    const pendingInvoiceCount = invoices.filter(
+      (i) => i.status !== "paid" && i.status !== "cancelled"
+    ).length;
+    const totalExpenses = (expRes.data ?? []).reduce(
+      (s, e) => s + Number(e.amount ?? 0),
+      0
+    );
+    const activeRetainers = (retRes.data ?? []).filter(
+      (r) => r.status === "active"
+    );
+    const activeRetainerMrr = activeRetainers.reduce(
+      (s, r) => s + Number(r.monthly_fee ?? 0) + Number(r.additional_charges ?? 0),
+      0
+    );
+
+    finance = {
+      totalBilled,
+      totalCollected,
+      outstandingAmount: Math.max(0, totalBilled - totalCollected),
+      paidInvoiceCount,
+      pendingInvoiceCount,
+      totalExpenses,
+      activeRetainerMrr,
+      activeRetainerCount: activeRetainers.length,
+      netMargin: totalCollected - totalExpenses,
+      recentInvoices: invoices.slice(0, 5).map((inv) => ({
+        id: String(inv.id),
+        invoice_number: String(inv.invoice_number ?? "INV"),
+        amount: Number(inv.amount ?? 0),
+        currency: String(inv.currency ?? "LKR"),
+        status: String(inv.status ?? "draft"),
+        due_date: inv.due_date ? String(inv.due_date) : null,
+        client_name:
+          (inv.clients as { name?: string } | null)?.name ?? "Client",
+      })),
+    };
+  }
+
   return {
     organizationName: ctx.organizationName,
     userId: ctx.user.id,
     userFullName: ctx.user.fullName,
     role: ctx.role,
     roleTier,
+    permissions: ctx.permissions,
+    dashboardPreset: ctx.dashboardPreset,
     todayIso,
     fetchedAt: new Date().toISOString(),
     projects: scopedProjects,
@@ -247,5 +323,6 @@ export async function getDashboardData(
     workLogs: (workLogsRes.data ?? []) as DashboardWorkLogRow[],
     milestones: (milestonesRes.data ?? []) as DashboardMilestoneRow[],
     activities,
+    finance,
   };
 }

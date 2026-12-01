@@ -1,10 +1,12 @@
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { Card, StatusPill, cn } from "@/components/ui";
 
 export default async function WorkloadPage() {
   const ctx = await getWorkspaceContext();
+  requirePermission(ctx, "team.workload.view");
   const supabase = await createClient();
 
   const [membersRes, tasksRes, timeRes] = await Promise.all([

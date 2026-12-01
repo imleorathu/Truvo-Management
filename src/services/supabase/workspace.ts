@@ -1,6 +1,10 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "./server";
+import {
+  resolveDashboardPreset,
+  resolvePermissionsForRoles,
+} from "@/lib/rbac/permissions";
 import type {
   NotificationItem,
   WorkspaceContext,
@@ -99,6 +103,17 @@ export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => 
       created_at,
     }));
 
+  const primaryRole = primary.role ?? "member";
+  const orgRoles = Array.from(
+    new Set(
+      rows
+        .filter((r) => r.organization_id === primary.organization_id)
+        .map((r) => r.role ?? "member")
+    )
+  );
+  const permissions = resolvePermissionsForRoles(orgRoles);
+  const dashboardPreset = resolveDashboardPreset(permissions, primaryRole);
+
   return {
     user: {
       id: userId,
@@ -110,7 +125,10 @@ export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => 
     },
     organizationId: primary.organization_id,
     organizationName: primary.organizations?.name ?? "TRUVO Workspace",
-    role: primary.role ?? "member",
+    role: primaryRole,
+    roles: orgRoles,
+    permissions,
+    dashboardPreset,
     workspaces,
     notifications,
   };

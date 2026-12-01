@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -41,11 +41,12 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { navGroups } from "@/config/navigation";
+import { filterNavigationByPermissions } from "@/config/navigation";
 import { TruvoLogo } from "@/components/brand/truvo-logo";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { cn } from "@/utils/cn";
 import type { WorkspaceOrg } from "@/types";
+import type { Permission } from "@/lib/rbac/permissions";
 
 const SIDEBAR_ICONS: Record<string, LucideIcon> = {
   LayoutDashboard,
@@ -98,6 +99,7 @@ const PRIORITY_PREFETCH_ROUTES = new Set([
 export function AppSidebar({
   pathname,
   role,
+  permissions,
   organizationName,
   workspaces,
   collapsed,
@@ -107,6 +109,7 @@ export function AppSidebar({
 }: {
   pathname: string;
   role: string;
+  permissions: Permission[];
   organizationName: string;
   workspaces: WorkspaceOrg[];
   collapsed: boolean;
@@ -121,15 +124,10 @@ export function AppSidebar({
     setPendingHref(null);
   }, [pathname]);
 
-  const groups =
-    role === "client"
-      ? [
-          {
-            label: "Client portal",
-            items: [{ href: "/portal", label: "Overview", icon: "LayoutDashboard" }],
-          },
-        ]
-      : navGroups;
+  const groups = useMemo(
+    () => filterNavigationByPermissions(role, permissions),
+    [role, permissions]
+  );
 
   return (
     <div className="flex h-full flex-col bg-[#080808] text-[#F4F4F2]">

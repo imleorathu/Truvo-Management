@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { InvoicesClient } from "@/components/invoices-client";
 
@@ -11,9 +11,7 @@ export default async function InvoicesPage({
 }) {
   const sp = await searchParams;
   const ctx = await getWorkspaceContext();
-  if (!["owner", "admin", "finance_manager"].includes(ctx.role)) {
-    redirect(ctx.role === "client" ? "/portal" : "/dashboard");
-  }
+  requirePermission(ctx, "invoices.view");
   const supabase = await createClient();
 
   const [invoicesRes, paymentsRes, clientsRes, projectsRes] = await Promise.all([
