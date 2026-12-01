@@ -27,6 +27,8 @@ export default async function TasksPage({
         projects={data.projects}
         members={data.members}
         checklists={data.checklists}
+        checklistCompletions={data.checklistCompletions}
+        checklistComments={data.checklistComments}
         comments={data.comments}
         openNewDefault={sp.new === "1"}
       />

@@ -1,6 +1,8 @@
 import { createClient } from "@/services/supabase/server";
 import type { WorkspaceContext } from "@/types";
 import type {
+  TaskChecklistCommentItem,
+  TaskChecklistCompletionItem,
   TaskChecklistItem,
   TaskRecord,
   TasksPageData,
@@ -25,37 +27,61 @@ export async function getTasksPageData(
 ): Promise<TasksPageData> {
   const supabase = await createClient();
 
-  const [tasksRes, projectsRes, membersRes, checkRes, commentsRes] =
-    await Promise.all([
-      supabase
-        .from("tasks")
-        .select("*")
-        .eq("organization_id", ctx.organizationId)
-        .order("created_at", { ascending: false })
-        .limit(300),
-      supabase
-        .from("projects")
-        .select("id, title")
-        .eq("organization_id", ctx.organizationId)
-        .eq("archived", false)
-        .order("title"),
-      supabase
-        .from("memberships")
-        .select("user_id, role, profiles(full_name)")
-        .eq("organization_id", ctx.organizationId),
-      supabase
-        .from("task_checklists")
-        .select("id, task_id, title, completed")
-        .eq("organization_id", ctx.organizationId)
-        .limit(500),
-      supabase
-        .from("comments")
-        .select("id, entity_id, body, created_at, profiles(full_name)")
-        .eq("organization_id", ctx.organizationId)
-        .eq("entity_type", "task")
-        .order("created_at", { ascending: false })
-        .limit(200),
-    ]);
+  const [
+    tasksRes,
+    projectsRes,
+    membersRes,
+    checkRes,
+    completionsRes,
+    checkCommentsRes,
+    commentsRes,
+  ] = await Promise.all([
+    supabase
+      .from("tasks")
+      .select("*")
+      .eq("organization_id", ctx.organizationId)
+      .order("created_at", { ascending: false })
+      .limit(300),
+    supabase
+      .from("projects")
+      .select("id, title")
+      .eq("organization_id", ctx.organizationId)
+      .eq("archived", false)
+      .order("title"),
+    supabase
+      .from("memberships")
+      .select("user_id, role, profiles(full_name)")
+      .eq("organization_id", ctx.organizationId),
+    supabase
+      .from("task_checklists")
+      .select("id, task_id, title, completed")
+      .eq("organization_id", ctx.organizationId)
+      .order("position", { ascending: true })
+      .order("created_at", { ascending: true })
+      .limit(500),
+    supabase
+      .from("task_checklist_completions")
+      .select(
+        "id, checklist_item_id, task_id, assigned_user_id, is_completed, completed_by, completed_at"
+      )
+      .eq("organization_id", ctx.organizationId)
+      .limit(1000),
+    supabase
+      .from("task_checklist_comments")
+      .select(
+        "id, checklist_item_id, task_id, assigned_user_id, author_user_id, action_type, comment_text, created_at"
+      )
+      .eq("organization_id", ctx.organizationId)
+      .order("created_at", { ascending: false })
+      .limit(1000),
+    supabase
+      .from("comments")
+      .select("id, entity_id, body, created_at, profiles(full_name)")
+      .eq("organization_id", ctx.organizationId)
+      .eq("entity_type", "task")
+      .order("created_at", { ascending: false })
+      .limit(200),
+  ]);
 
   const members = ((membersRes.data ?? []) as unknown as MemberJoin[])
     .filter((m) => m.role !== "client")
@@ -63,6 +89,8 @@ export async function getTasksPageData(
       id: m.user_id,
       name: m.profiles?.full_name ?? "Team member",
     }));
+
+  const nameById = new Map(members.map((m) => [m.id, m.name]));
 
   const comments = ((commentsRes.data ?? []) as unknown as CommentJoin[]).map(
     (c) => ({
@@ -74,11 +102,28 @@ export async function getTasksPageData(
     })
   );
 
+  const checklistComments: TaskChecklistCommentItem[] = (
+    checkCommentsRes.data ?? []
+  ).map((c) => ({
+    id: String(c.id),
+    checklist_item_id: String(c.checklist_item_id),
+    task_id: String(c.task_id),
+    assigned_user_id: String(c.assigned_user_id),
+    author_user_id: String(c.author_user_id),
+    author_name: nameById.get(String(c.author_user_id)) ?? "Team member",
+    action_type: String(c.action_type ?? "completed"),
+    comment_text: String(c.comment_text ?? ""),
+    created_at: String(c.created_at),
+  }));
+
   return {
     tasks: (tasksRes.data ?? []) as TaskRecord[],
     projects: (projectsRes.data ?? []) as { id: string; title: string }[],
     members,
     checklists: (checkRes.data ?? []) as TaskChecklistItem[],
+    checklistCompletions: (completionsRes.data ??
+      []) as TaskChecklistCompletionItem[],
+    checklistComments,
     comments,
   };
 }

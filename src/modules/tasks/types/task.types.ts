@@ -34,10 +34,34 @@ export type TaskCommentItem = {
   author_name: string;
 };
 
+export type TaskChecklistCompletionItem = {
+  id: string;
+  checklist_item_id: string;
+  task_id: string;
+  assigned_user_id: string;
+  is_completed: boolean;
+  completed_by: string | null;
+  completed_at: string | null;
+};
+
+export type TaskChecklistCommentItem = {
+  id: string;
+  checklist_item_id: string;
+  task_id: string;
+  assigned_user_id: string;
+  author_user_id: string;
+  author_name: string;
+  action_type: string;
+  comment_text: string;
+  created_at: string;
+};
+
 export type TasksPageData = {
   tasks: TaskRecord[];
   projects: { id: string; title: string }[];
   members: { id: string; name: string }[];
   checklists: TaskChecklistItem[];
+  checklistCompletions: TaskChecklistCompletionItem[];
+  checklistComments: TaskChecklistCommentItem[];
   comments: TaskCommentItem[];
 };

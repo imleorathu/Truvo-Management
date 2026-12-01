@@ -21,7 +21,11 @@ import {
 import { ConfirmDialog, EmptyState } from "@/components/shared";
 import { SegmentedControl } from "@/components/apple/segmented-control";
 import { SlideOverSheet } from "@/components/apple/slide-over-sheet";
-import { APPLE_SPRING_DEFAULT, formatShortDateTimeInTz } from "@/utils";
+import {
+  APPLE_SPRING_DEFAULT,
+  formatDateTimeInTz,
+  formatShortDateTimeInTz,
+} from "@/utils";
 import {
   CheckSquare,
   LayoutGrid,
@@ -37,6 +41,8 @@ import {
 import { toast } from "sonner";
 import { useTaskBoard } from "../hooks/useTaskBoard";
 import type {
+  TaskChecklistCommentItem,
+  TaskChecklistCompletionItem,
   TaskChecklistItem,
   TaskCommentItem,
   TaskRecord,
@@ -58,6 +64,8 @@ export function TasksView({
   projects,
   members,
   checklists,
+  checklistCompletions = [],
+  checklistComments = [],
   comments,
   openNewDefault = false,
 }: {
@@ -65,6 +73,8 @@ export function TasksView({
   projects: { id: string; title: string }[];
   members: { id: string; name: string }[];
   checklists: TaskChecklistItem[];
+  checklistCompletions?: TaskChecklistCompletionItem[];
+  checklistComments?: TaskChecklistCommentItem[];
   comments: TaskCommentItem[];
   openNewDefault?: boolean;
 }) {
@@ -526,39 +536,197 @@ export function TasksView({
             )}
 
             <div className="mt-6">
-              <div className="text-[13px] font-medium text-ink">Checklist</div>
-              <div className="mt-2.5 space-y-2">
-                {checklists
-                  .filter((c) => c.task_id === selectedTask.id)
-                  .map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => toggleChecklistItem(item.id, !item.completed)}
-                      className="flex w-full items-center gap-2.5 rounded-[8px] border border-line bg-surface-muted px-3 py-2 text-left text-[13px]"
-                    >
-                      {item.completed ? (
-                        <CheckSquare size={15} className="text-brand" />
-                      ) : (
-                        <Square size={15} className="text-muted" />
+              {(() => {
+                const taskItems = checklists.filter(
+                  (c) => c.task_id === selectedTask.id
+                );
+                const taskComps = checklistCompletions.filter(
+                  (cc) => cc.task_id === selectedTask.id
+                );
+                const taskCheckComments = checklistComments.filter(
+                  (cc) => cc.task_id === selectedTask.id
+                );
+                const assigneeIds = Array.from(
+                  new Set([
+                    ...(selectedTask.assignee_id ? [selectedTask.assignee_id] : []),
+                    ...taskComps.map((c) => c.assigned_user_id),
+                  ])
+                );
+
+                return (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <div className="text-[13px] font-medium text-ink">
+                        Checklist ({taskItems.length})
+                      </div>
+                      {selectedTask.assignee_id && (
+                        <span className="text-[11px] text-muted">
+                          Assigned to{" "}
+                          <strong className="text-ink">
+                            {memberMap[selectedTask.assignee_id] ?? "Team member"}
+                          </strong>
+                        </span>
                       )}
-                      <span className={item.completed ? "line-through text-muted" : "text-ink"}>
-                        {item.title}
-                      </span>
-                    </button>
-                  ))}
-              </div>
-              <div className="mt-2.5 flex gap-2">
-                <Input
-                  value={newCheckText}
-                  onChange={(e) => setNewCheckText(e.target.value)}
-                  placeholder="Add checklist item..."
-                  className="h-9 text-xs"
-                />
-                <Button size="sm" type="button" onClick={() => handleAddCheck(selectedTask.id)}>
-                  Add
-                </Button>
-              </div>
+                    </div>
+
+                    {/* Per-Assignee Checklist Execution Progress (Read-Only Monitoring for Owner/Creator) */}
+                    {taskItems.length > 0 && assigneeIds.length > 0 && (
+                      <div className="mt-3 space-y-3">
+                        {assigneeIds.map((uid) => {
+                          const userComps = taskComps.filter(
+                            (c) => c.assigned_user_id === uid && c.is_completed
+                          );
+                          const completedIds = new Set(
+                            userComps.map((c) => c.checklist_item_id)
+                          );
+                          const pct = Math.round(
+                            (completedIds.size / taskItems.length) * 100
+                          );
+                          const compByItem = new Map(
+                            userComps.map((c) => [c.checklist_item_id, c])
+                          );
+
+                          return (
+                            <div
+                              key={uid}
+                              className="rounded-[10px] border border-line bg-surface-muted/50 p-3.5"
+                            >
+                              <div className="flex items-center justify-between text-[12px]">
+                                <span className="font-medium text-ink">
+                                  {memberMap[uid] ?? "Assigned User"} — Progress
+                                </span>
+                                <span className="font-mono font-medium text-brand">
+                                  {completedIds.size}/{taskItems.length} — {pct}%
+                                </span>
+                              </div>
+                              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-line">
+                                <div
+                                  className="h-full rounded-full bg-brand transition-all duration-300"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+
+                              <div className="mt-3 space-y-2">
+                                {taskItems.map((item, idx) => {
+                                  const comp = compByItem.get(item.id);
+                                  const itemComments = taskCheckComments.filter(
+                                    (cm) =>
+                                      cm.checklist_item_id === item.id &&
+                                      cm.assigned_user_id === uid
+                                  );
+                                  return (
+                                    <div
+                                      key={item.id}
+                                      className="rounded-[8px] border border-line bg-surface px-3 py-2 text-[12px]"
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span
+                                          className={
+                                            comp
+                                              ? "font-medium text-ink"
+                                              : "text-secondary"
+                                          }
+                                        >
+                                          {idx + 1}. {item.title}
+                                        </span>
+                                        <span
+                                          className={
+                                            comp
+                                              ? "rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300"
+                                              : "rounded-full bg-surface-muted px-2 py-0.5 text-[10px] text-muted"
+                                          }
+                                        >
+                                          {comp ? "Completed" : "Pending"}
+                                        </span>
+                                      </div>
+                                      {comp?.completed_at && (
+                                        <div className="mt-1 text-[11px] text-muted">
+                                          Completed by{" "}
+                                          <strong className="text-ink">
+                                            {comp.completed_by
+                                              ? memberMap[comp.completed_by] ?? "Assignee"
+                                              : memberMap[uid] ?? "Assignee"}
+                                          </strong>{" "}
+                                          · {formatDateTimeInTz(comp.completed_at)}
+                                        </div>
+                                      )}
+                                      {itemComments.length > 0 && (
+                                        <div className="mt-1.5 space-y-1 border-t border-line/60 pt-1.5">
+                                          {itemComments.map((cm) => (
+                                            <div
+                                              key={cm.id}
+                                              className="text-[11px] text-secondary"
+                                            >
+                                              <span className="font-medium text-ink">
+                                                {cm.author_name} ({cm.action_type}):
+                                              </span>{" "}
+                                              {cm.comment_text}
+                                              <span className="ml-1.5 font-mono text-[10px] text-muted">
+                                                {formatDateTimeInTz(cm.created_at)}
+                                              </span>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Original Checklist Management (Creator / Editor) */}
+                    {assigneeIds.length === 0 && taskItems.length > 0 && (
+                      <div className="mt-2.5 space-y-2">
+                        {taskItems.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() =>
+                              toggleChecklistItem(item.id, !item.completed)
+                            }
+                            className="flex w-full items-center gap-2.5 rounded-[8px] border border-line bg-surface-muted px-3 py-2 text-left text-[13px]"
+                          >
+                            {item.completed ? (
+                              <CheckSquare size={15} className="text-brand" />
+                            ) : (
+                              <Square size={15} className="text-muted" />
+                            )}
+                            <span
+                              className={
+                                item.completed
+                                  ? "line-through text-muted"
+                                  : "text-ink"
+                              }
+                            >
+                              {item.title}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="mt-2.5 flex gap-2">
+                      <Input
+                        value={newCheckText}
+                        onChange={(e) => setNewCheckText(e.target.value)}
+                        placeholder="Add checklist item..."
+                        className="h-9 text-xs"
+                      />
+                      <Button
+                        size="sm"
+                        type="button"
+                        onClick={() => handleAddCheck(selectedTask.id)}
+                      >
+                        Add
+                      </Button>
+                    </div>
+                  </>
+                );
+              })()}
             </div>
 
             <div className="mt-6">

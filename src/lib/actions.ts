@@ -625,9 +625,11 @@ export async function addChecklistItem(taskId: string, title: string) {
     organization_id: ctx.organizationId,
     task_id: taskId,
     title: title.trim(),
+    created_by: ctx.user.id,
   });
   if (error) throw new Error(error.message);
   revalidatePath("/tasks");
+  revalidatePath("/my-work");
 }
 
 export async function toggleChecklistItem(itemId: string, completed: boolean) {
