@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/services/supabase/server";
-import { getWorkspaceContext } from "@/services/supabase/workspace";
+import { getOptionalWorkspaceContext } from "@/services/supabase/workspace";
 import { hasPermission } from "@/lib/rbac/permissions";
 
 /**
@@ -14,7 +14,10 @@ export async function POST(
 ) {
   try {
     const { projectId } = await context.params;
-    const ctx = await getWorkspaceContext();
+    const ctx = await getOptionalWorkspaceContext();
+    if (!ctx) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    }
     const supabase = await createClient();
 
     const { data: project } = await supabase
@@ -136,7 +139,10 @@ export async function DELETE(
 ) {
   try {
     const { projectId } = await context.params;
-    const ctx = await getWorkspaceContext();
+    const ctx = await getOptionalWorkspaceContext();
+    if (!ctx) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    }
     const supabase = await createClient();
 
     const { data: project } = await supabase
