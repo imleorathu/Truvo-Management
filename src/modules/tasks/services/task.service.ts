@@ -46,13 +46,15 @@ export async function getTasksPageData(
       supabase
         .from("task_checklists")
         .select("id, task_id, title, completed")
-        .eq("organization_id", ctx.organizationId),
+        .eq("organization_id", ctx.organizationId)
+        .limit(500),
       supabase
         .from("comments")
         .select("id, entity_id, body, created_at, profiles(full_name)")
         .eq("organization_id", ctx.organizationId)
         .eq("entity_type", "task")
-        .order("created_at", { ascending: false }),
+        .order("created_at", { ascending: false })
+        .limit(200),
     ]);
 
   const members = ((membersRes.data ?? []) as unknown as MemberJoin[])

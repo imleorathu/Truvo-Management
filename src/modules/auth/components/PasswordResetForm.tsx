@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui";
 
 type PasswordResetFormProps = {
   loading: boolean;
@@ -24,25 +25,31 @@ export function PasswordResetForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
-        <label className="mb-1.5 block text-[13px] text-neutral-600">Email</label>
+        <label htmlFor="reset-email" className="mb-1.5 block text-[13px] text-neutral-600">
+          Email
+        </label>
         <input
+          id="reset-email"
           type="email"
           required
+          disabled={loading}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="h-10 w-full rounded-[8px] border border-[#DEDEDA] bg-white px-3 text-[14px] text-[#080808] outline-none transition-colors focus:border-[#080808]"
+          className="h-10 w-full rounded-[8px] border border-[#DEDEDA] bg-white px-3 text-[14px] text-[#080808] outline-none transition-colors focus:border-[#080808] focus-visible:ring-2 focus-visible:ring-[#080808]/20 disabled:opacity-60"
           placeholder="name@truvo.agency"
         />
       </div>
 
-      <button
+      <Button
         type="submit"
-        disabled={loading}
-        className="apple-press flex h-11 w-full items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[14px] font-medium text-[#080808] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-brand-hover disabled:opacity-50"
+        size="lg"
+        loading={loading}
+        loadingText="Sending link..."
+        className="w-full"
       >
-        {loading ? "Sending link" : "Send reset link"}
+        Send reset link
         <ArrowRight size={16} strokeWidth={1.5} />
-      </button>
+      </Button>
 
       <div className="pt-1 text-center">
         <button

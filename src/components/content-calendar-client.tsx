@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { createContentItem } from "@/lib/actions";
-import { Button, Card, FieldLabel, Input, Select, StatusPill, Textarea, cn } from "@/components/ui";
+import { Button, Card, FieldLabel, Input, Select, StatusPill, SubmitButton, Textarea, cn } from "@/components/ui";
 import { SegmentedControl } from "@/components/apple/segmented-control";
 import { CalendarDays, ChevronLeft, ChevronRight, List, Plus } from "lucide-react";
 import { addMonths, eachDayOfInterval, endOfMonth, format, startOfMonth, subMonths } from "date-fns";
@@ -137,7 +137,7 @@ export function ContentCalendarClient({
             <div className="md:col-span-3"><FieldLabel>Caption</FieldLabel><Textarea name="caption" rows={2} placeholder="Post copy..." /></div>
             <div className="flex justify-end gap-2 md:col-span-3">
               <Button type="button" variant="outline" onClick={() => setShowCreate(false)}>Cancel</Button>
-              <Button type="submit">Schedule</Button>
+              <SubmitButton pendingText="Scheduling...">Schedule</SubmitButton>
             </div>
           </form>
         </Card>

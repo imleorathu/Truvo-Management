@@ -119,11 +119,84 @@ a,
 
 /* Tactile press with single unslop easing curve (140ms) */
 .apple-press {
-  transition: transform 140ms var(--ease-unslop), background-color 140ms var(--ease-unslop), border-color 140ms var(--ease-unslop), color 140ms var(--ease-unslop);
+  transition: transform 140ms var(--ease-unslop), background-color 140ms var(--ease-unslop), border-color 140ms var(--ease-unslop), color 140ms var(--ease-unslop), opacity 140ms var(--ease-unslop);
 }
 
 .apple-press:active:not(:disabled) {
   transform: scale(0.98);
+}
+
+/* Micro-interaction keyframes (GPU transform & opacity only) */
+@keyframes truvo-check-draw {
+  from {
+    stroke-dashoffset: 18;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes truvo-btn-shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes truvo-label-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes truvo-nav-indeterminate {
+  0% {
+    transform: scaleX(0.08);
+  }
+  45% {
+    transform: scaleX(0.58);
+  }
+  80% {
+    transform: scaleX(0.84);
+  }
+  100% {
+    transform: scaleX(0.92);
+  }
+}
+
+.truvo-check-path {
+  stroke-dasharray: 18;
+  stroke-dashoffset: 0;
+  animation: truvo-check-draw 280ms var(--ease-unslop) 40ms backwards;
+}
+
+.truvo-shake {
+  animation: truvo-btn-shake 320ms ease-out;
+}
+
+.truvo-label-enter {
+  animation: truvo-label-in 180ms var(--ease-unslop);
+}
+
+.truvo-nav-bar {
+  transform-origin: left center;
+  animation: truvo-nav-indeterminate 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 /* Quiet raised chrome: hairline + neutral depth, zero colored glow */

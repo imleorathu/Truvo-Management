@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { format } from "date-fns";
-import { KeyRound, Moon, Sun, User } from "lucide-react";
+import { Camera, KeyRound, Moon, Sun, Trash2, User } from "lucide-react";
 import { toast } from "sonner";
-import { Button, Card, FieldLabel, Input, Select, StatusPill } from "@/components/ui";
+import { Button, Card, FieldLabel, Input, ParticleButton, Select, StatusPill, Textarea } from "@/components/ui";
 import { StatCard } from "@/components/stat-card";
 import { useTheme } from "@/hooks";
 import { createClient } from "@/services/supabase/client";
@@ -19,6 +19,12 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
   const [savingPassword, setSavingPassword] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(profile.avatar_url);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [removingPhoto, setRemovingPhoto] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const initials = profile.full_name
     .split(" ")
@@ -26,6 +32,65 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
     .join("")
     .slice(0, 2)
     .toUpperCase();
+
+  function handleSelectPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      toast.error("Only JPG, PNG, and WEBP images are supported.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Profile photo must be 5 MB or smaller.");
+      return;
+    }
+    setSelectedFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+  }
+
+  async function handleUploadPhoto() {
+    if (!selectedFile) return;
+    setUploadingPhoto(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", selectedFile);
+      const res = await fetch("/api/v1/profile/avatar", { method: "POST", body: fd });
+      const body = await res.json();
+      if (!res.ok) {
+        toast.error(body.error ?? "Could not upload profile photo.");
+        return;
+      }
+      setAvatarUrl(body.avatarUrl);
+      setPreviewUrl(null);
+      setSelectedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      toast.success("Profile photo updated.");
+    } catch {
+      toast.error("Network error uploading photo.");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
+
+  async function handleRemovePhoto() {
+    setRemovingPhoto(true);
+    try {
+      const res = await fetch("/api/v1/profile/avatar", { method: "DELETE" });
+      const body = await res.json();
+      if (!res.ok) {
+        toast.error(body.error ?? "Could not remove photo.");
+        return;
+      }
+      setAvatarUrl(null);
+      setPreviewUrl(null);
+      setSelectedFile(null);
+      toast.success("Profile photo removed.");
+    } catch {
+      toast.error("Network error removing photo.");
+    } finally {
+      setRemovingPhoto(false);
+    }
+  }
 
   async function handleSaveProfile(formData: FormData) {
     setSavingProfile(true);
@@ -68,11 +133,38 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
 
   return (
     <div className="space-y-6">
-      {/* Profile Overview Banner */}
+      {/* Profile Overview Banner with Photo Upload */}
       <Card className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#080808] font-mono text-[20px] font-medium text-[#F4F4F2]">
-            {initials || "TU"}
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="relative">
+            {previewUrl || avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={previewUrl ?? avatarUrl ?? ""}
+                alt={profile.full_name}
+                className="h-16 w-16 shrink-0 rounded-full border border-line object-cover"
+              />
+            ) : (
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#080808] font-mono text-[20px] font-medium text-[#F4F4F2]">
+                {initials || "TU"}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              title="Change profile photo"
+              aria-label="Change profile photo"
+              className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-sm hover:bg-surface-muted"
+            >
+              <Camera size={13} />
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={handleSelectPhoto}
+              className="hidden"
+            />
           </div>
           <div>
             <h2 className="type-title text-[22px] font-medium text-ink">
@@ -81,7 +173,61 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
             <p className="text-[13px] text-secondary">
               {profile.job_title ?? "Agency member"} · {profile.organizationName}
             </p>
-            <p className="mt-0.5 font-mono text-[12px] text-muted">{profile.email}</p>
+            <p className="mt-0.5 font-mono text-[12px] text-muted">
+              {profile.email}
+              {profile.created_at ? ` · Joined ${format(new Date(profile.created_at), "dd MMM yyyy")}` : ""}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {selectedFile ? (
+                <>
+                  <ParticleButton
+                    type="button"
+                    size="sm"
+                    disabled={uploadingPhoto}
+                    onClick={handleUploadPhoto}
+                    pendingLabel="Uploading..."
+                    successLabel="Uploaded"
+                  >
+                    Save photo
+                  </ParticleButton>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setSelectedFile(null);
+                      setPreviewUrl(null);
+                      if (fileInputRef.current) fileInputRef.current.value = "";
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Camera size={13} /> {avatarUrl ? "Change photo" : "Upload photo"}
+                  </Button>
+                  {avatarUrl && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={removingPhoto}
+                      onClick={handleRemovePhoto}
+                    >
+                      <Trash2 size={13} /> {removingPhoto ? "Removing..." : "Remove"}
+                    </Button>
+                  )}
+                </>
+              )}
+              <span className="text-[11px] text-muted">JPG, PNG, WEBP · max 5 MB</span>
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -175,6 +321,15 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
               />
             </div>
             <div className="md:col-span-2">
+              <FieldLabel>Bio / About</FieldLabel>
+              <Textarea
+                name="bio"
+                rows={3}
+                defaultValue={profile.bio ?? ""}
+                placeholder="Share a brief overview of your role, focus areas, and how teammates can work with you..."
+              />
+            </div>
+            <div className="md:col-span-2">
               <FieldLabel>Skills (comma-separated)</FieldLabel>
               <Input
                 name="skills"
@@ -183,9 +338,15 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
               />
             </div>
             <div className="flex justify-end md:col-span-2">
-              <Button type="submit" size="sm" disabled={savingProfile}>
-                {savingProfile ? "Saving..." : "Save profile"}
-              </Button>
+              <ParticleButton
+                type="submit"
+                size="sm"
+                disabled={savingProfile}
+                pendingLabel="Saving..."
+                successLabel="Saved"
+              >
+                Save profile
+              </ParticleButton>
             </div>
           </form>
         </Card>
@@ -244,9 +405,16 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
                   placeholder="Repeat new password"
                 />
               </div>
-              <Button type="submit" size="sm" disabled={savingPassword} className="w-full">
-                {savingPassword ? "Updating..." : "Update password"}
-              </Button>
+              <ParticleButton
+                type="submit"
+                size="sm"
+                disabled={savingPassword}
+                pendingLabel="Updating..."
+                successLabel="Updated"
+                className="w-full"
+              >
+                Update password
+              </ParticleButton>
             </form>
           </Card>
         </div>

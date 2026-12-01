@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { PageHeading } from "@/components/page-heading";
-import { Button, Card, EmptyState, FieldLabel, Input, Select, StatusPill } from "@/components/ui";
+import { Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill, SubmitButton } from "@/components/ui";
 import { createExpense, deleteExpense } from "@/lib/actions";
 import { Trash2 } from "lucide-react";
 
@@ -60,7 +60,7 @@ export default async function ExpensesPage() {
           <div><FieldLabel>Amount (LKR) *</FieldLabel><Input name="amount" type="number" step="0.01" required placeholder="25000" /></div>
           <div><FieldLabel>Date *</FieldLabel><Input name="incurred_on" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></div>
           <div className="flex justify-end md:col-span-3">
-            <Button type="submit">Save Expense</Button>
+            <ParticleButton type="submit" pendingLabel="Saving..." successLabel="Saved">Save Expense</ParticleButton>
           </div>
         </form>
       </Card>
@@ -94,7 +94,16 @@ export default async function ExpensesPage() {
                     <td className="px-5 py-3.5 font-medium text-ink">{e.currency} {Number(e.amount).toLocaleString()}</td>
                     <td className="px-5 py-3.5 text-right">
                       <form action={deleteExpense.bind(null, e.id)}>
-                        <button className="rounded-lg p-1.5 text-muted hover:text-brand"><Trash2 size={13} /></button>
+                        <SubmitButton
+                          variant="ghost"
+                          size="icon"
+                          pendingText=""
+                          aria-label={`Delete expense ${e.description}`}
+                          title="Delete expense"
+                          className="h-8 w-8 text-muted hover:text-brand"
+                        >
+                          <Trash2 size={13} />
+                        </SubmitButton>
                       </form>
                     </td>
                   </tr>

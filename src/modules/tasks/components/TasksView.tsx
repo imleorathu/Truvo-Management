@@ -296,8 +296,8 @@ export function TasksView({
                     <Button type="button" variant="outline" onClick={() => setShowCreate(false)}>
                       Cancel
                     </Button>
-                    <Button type="submit" disabled={busy}>
-                      {busy ? "Saving..." : "Create task"}
+                    <Button type="submit" loading={busy} loadingText="Creating task...">
+                      Create task
                     </Button>
                   </div>
                 </form>

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getWorkspaceContext } from "@/services/supabase/workspace";
+import { getWorkspaceContext, requireInternalAccess } from "@/services/supabase/workspace";
 import { PageHeading } from "@/components/page-heading";
 import { ReportsView, getReportsPageData } from "@/modules/reports";
 
@@ -9,6 +9,7 @@ export const metadata: Metadata = {
 
 export default async function ReportsPage() {
   const ctx = await getWorkspaceContext();
+  requireInternalAccess(ctx);
   const data = await getReportsPageData(ctx);
 
   return (

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getWorkspaceContext } from "@/services/supabase/workspace";
+import { getWorkspaceContext, requireInternalAccess } from "@/services/supabase/workspace";
 import { PageHeading } from "@/components/page-heading";
 import { AttendanceView, getAttendancePageData } from "@/modules/attendance";
 
@@ -9,6 +9,7 @@ export const metadata: Metadata = {
 
 export default async function AttendancePage() {
   const ctx = await getWorkspaceContext();
+  requireInternalAccess(ctx);
   const data = await getAttendancePageData(ctx);
 
   return (

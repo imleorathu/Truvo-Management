@@ -758,6 +758,7 @@ export async function updateMyProfile(formData: FormData) {
     .update({
       full_name: str(formData, "full_name") || ctx.user.fullName,
       job_title: optStr(formData, "job_title"),
+      bio: optStr(formData, "bio"),
       department_id: optStr(formData, "department_id"),
       hourly_rate: optNum(formData, "hourly_rate"),
       availability_status: str(formData, "availability_status") || "available",
@@ -767,6 +768,7 @@ export async function updateMyProfile(formData: FormData) {
     .eq("id", ctx.user.id);
   if (error) throw new Error(error.message);
   revalidatePath("/team");
+  revalidatePath("/users");
   revalidatePath("/workload");
   revalidatePath("/settings");
   revalidatePath("/profile");

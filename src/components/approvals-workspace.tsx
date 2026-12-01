@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { createApproval, decideApproval } from "@/lib/actions";
 import { sanitizeHttpUrl } from "@/utils/url";
-import { Button, Card, EmptyState, FieldLabel, Input, Select, StatusPill, Textarea } from "@/components/ui";
+import { Button, Card, EmptyState, FieldLabel, Input, Select, StatusPill, SubmitButton, Textarea } from "@/components/ui";
 import { CheckCircle2, FileText, RotateCcw, Send, Plus } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -159,7 +159,7 @@ export function ApprovalsWorkspace({
             </div>
             <div className="flex justify-end gap-2 md:col-span-2">
               <Button type="button" variant="outline" onClick={() => setShowCreate(false)}>Cancel</Button>
-              <Button type="submit">Submit for Review</Button>
+              <SubmitButton pendingText="Submitting...">Submit for Review</SubmitButton>
             </div>
           </form>
         </Card>

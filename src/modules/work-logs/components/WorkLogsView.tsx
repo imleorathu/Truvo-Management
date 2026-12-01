@@ -13,6 +13,7 @@ import {
   Button,
   Card,
   FieldLabel,
+  SubmitButton,
   Input,
   Select,
   StatusPill,
@@ -155,9 +156,9 @@ export function WorkLogsView({
                   </option>
                 ))}
               </select>
-              <Button type="submit">
+              <SubmitButton pendingText="Starting...">
                 <Play size={14} /> Start timer
-              </Button>
+              </SubmitButton>
             </form>
           )}
         </div>
@@ -246,9 +247,9 @@ export function WorkLogsView({
               />
               Billable time
             </label>
-            <Button type="submit" size="sm">
+            <SubmitButton size="sm" pendingText="Adding log...">
               Add work log
-            </Button>
+            </SubmitButton>
           </div>
         </form>
       </Card>

@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { PageHeading } from "@/components/page-heading";
-import { Button, Card, EmptyState, FieldLabel, Input, Select, StatusPill, Textarea } from "@/components/ui";
+import { Card, EmptyState, FieldLabel, Input, Select, StatusPill, SubmitButton, Textarea } from "@/components/ui";
 import { createKnowledgeArticle, deleteKnowledgeArticle } from "@/lib/actions";
 import { BookOpen, Trash2 } from "lucide-react";
 import { format } from "date-fns";
@@ -43,7 +43,7 @@ export default async function KnowledgeBasePage() {
           </div>
           <div><FieldLabel>Tags (comma-separated)</FieldLabel><Input name="tags" placeholder="onboarding, design, qa" /></div>
           <div className="md:col-span-3"><FieldLabel>Article Content *</FieldLabel><Textarea name="content" required rows={4} placeholder="Write step-by-step instructions, checklists, or standards..." /></div>
-          <div className="flex justify-end md:col-span-3"><Button type="submit">Publish Article</Button></div>
+          <div className="flex justify-end md:col-span-3"><SubmitButton pendingText="Publishing...">Publish Article</SubmitButton></div>
         </form>
       </Card>
 
@@ -59,7 +59,16 @@ export default async function KnowledgeBasePage() {
                   <h3 className="mt-2 text-base font-medium text-ink">{a.title}</h3>
                 </div>
                 <form action={deleteKnowledgeArticle.bind(null, a.id)}>
-                  <button className="rounded-lg p-1.5 text-muted hover:text-brand"><Trash2 size={14} /></button>
+                  <SubmitButton
+                    variant="ghost"
+                    size="icon"
+                    pendingText=""
+                    aria-label={`Delete article ${a.title}`}
+                    title="Delete article"
+                    className="h-8 w-8 text-muted hover:text-brand"
+                  >
+                    <Trash2 size={14} />
+                  </SubmitButton>
                 </form>
               </div>
               <p className="mt-3 whitespace-pre-wrap text-xs leading-6 text-muted">{a.content}</p>

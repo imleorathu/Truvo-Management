@@ -1,6 +1,6 @@
 import { createRecord } from "@/lib/actions";
 import type { ModuleField } from "@/lib/modules";
-import { FieldLabel } from "@/components/ui";
+import { FieldLabel, ParticleButton } from "@/components/ui";
 
 export function CreateRecordForm({
   section,
@@ -88,9 +88,9 @@ export function CreateRecordForm({
           >
             Clear
           </button>
-          <button className="rounded-xl bg-brand px-5 py-2.5 text-sm font-medium text-[#080808] hover:bg-brand-hover">
+          <ParticleButton type="submit" pendingLabel="Saving..." successLabel="Saved">
             Save record
-          </button>
+          </ParticleButton>
         </div>
       </form>
     </details>

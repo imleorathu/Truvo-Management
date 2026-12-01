@@ -1,19 +1,35 @@
 "use client";
 
 import { useMemo } from "react";
+import dynamic from "next/dynamic";
 import { useDashboard } from "../hooks/useDashboard";
 import { DashboardHeader } from "./DashboardHeader";
 import { DashboardKpiStrip } from "./DashboardKpiStrip";
 import { AttentionCenter } from "./AttentionCenter";
 import { ProjectHealthPanel } from "./ProjectHealthPanel";
 import { TaskMonitoringPanel } from "./TaskMonitoringPanel";
-import { DashboardTrendChart } from "./DashboardTrendChart";
 import { TeamWorkloadPanel } from "./TeamWorkloadPanel";
 import { AttendanceOverview } from "./AttendanceOverview";
 import { WorkLogOverview } from "./WorkLogOverview";
 import { RecentActivityPanel } from "./RecentActivityPanel";
 import { DashboardEmptyState } from "./DashboardEmptyState";
 import type { DashboardPayload } from "../types/dashboard.types";
+
+const DashboardTrendChart = dynamic(
+  () => import("./DashboardTrendChart").then((m) => m.DashboardTrendChart),
+  {
+    loading: () => (
+      <div
+        className="h-[310px] animate-pulse rounded-[14px] border border-line bg-surface p-5"
+        aria-busy="true"
+        aria-label="Loading trend chart"
+      >
+        <div className="h-4 w-40 rounded bg-surface-muted" />
+        <div className="mt-6 h-52 w-full rounded-[10px] bg-surface-muted/60" />
+      </div>
+    ),
+  }
+);
 
 export function DashboardPage({ initialData }: { initialData: DashboardPayload }) {
   const {

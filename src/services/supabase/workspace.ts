@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "./server";
 import type {
@@ -12,23 +13,53 @@ type MembershipRow = {
   organizations: { id: string; name: string; slug: string } | null;
 };
 
-export async function getWorkspaceContext(): Promise<WorkspaceContext> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+type NotificationRow = NotificationItem & {
+  organization_id: string;
+};
 
-  const [membershipsRes, profileRes] = await Promise.all([
+/**
+ * Memoized per-request via React cache().
+ * Uses local JWT claim verification (getClaims) before falling back to getUser(),
+ * and fetches memberships + profile + notifications in a single parallel round-trip
+ * instead of 3 sequential HTTP calls.
+ */
+export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => {
+  const supabase = await createClient();
+
+  let userId: string | undefined;
+  let userEmail: string | undefined;
+
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const claims = claimsData?.claims as { sub?: string; email?: string } | undefined;
+  if (claims?.sub) {
+    userId = claims.sub;
+    userEmail = claims.email;
+  } else {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    userId = user?.id;
+    userEmail = user?.email;
+  }
+
+  if (!userId) redirect("/login");
+
+  const [membershipsRes, profileRes, notifRes] = await Promise.all([
     supabase
       .from("memberships")
       .select("organization_id, role, organizations(id, name, slug)")
-      .eq("user_id", user.id),
+      .eq("user_id", userId),
     supabase
       .from("profiles")
-      .select("full_name")
-      .eq("id", user.id)
+      .select("full_name, deleted_at")
+      .eq("id", userId)
       .maybeSingle(),
+    supabase
+      .from("notifications")
+      .select("id, organization_id, title, body, read_at, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(12),
   ]);
 
   if (
@@ -36,6 +67,11 @@ export async function getWorkspaceContext(): Promise<WorkspaceContext> {
     membershipsRes.error?.code === "42P01"
   ) {
     redirect("/login?setup=schema");
+  }
+
+  const profileData = profileRes.data as { full_name?: string | null; deleted_at?: string | null } | null;
+  if (profileData?.deleted_at) {
+    redirect("/login?setup=workspace");
   }
 
   const rows = (membershipsRes.data ?? []) as unknown as MembershipRow[];
@@ -51,29 +87,39 @@ export async function getWorkspaceContext(): Promise<WorkspaceContext> {
       role: r.role ?? "member",
     }));
 
-  const notifRes = await supabase
-    .from("notifications")
-    .select("id, title, body, read_at, created_at")
-    .eq("organization_id", primary.organization_id)
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(12);
+  const notifications: NotificationItem[] = (
+    (notifRes.data ?? []) as unknown as NotificationRow[]
+  )
+    .filter((n) => n.organization_id === primary.organization_id)
+    .map(({ id, title, body, read_at, created_at }) => ({
+      id,
+      title,
+      body,
+      read_at,
+      created_at,
+    }));
 
   return {
     user: {
-      id: user.id,
-      email: user.email,
+      id: userId,
+      email: userEmail,
       fullName:
         (profileRes.data as { full_name?: string | null } | null)?.full_name ??
-        user.email?.split("@")[0] ??
+        userEmail?.split("@")[0] ??
         "TRUVO User",
     },
     organizationId: primary.organization_id,
     organizationName: primary.organizations?.name ?? "TRUVO Workspace",
     role: primary.role ?? "member",
     workspaces,
-    notifications: (notifRes.data ?? []) as NotificationItem[],
+    notifications,
   };
+});
+
+export function requireInternalAccess(ctx: WorkspaceContext) {
+  if (ctx.role === "client") {
+    redirect("/portal");
+  }
 }
 
 export async function getOptionalWorkspaceContext() {

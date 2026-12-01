@@ -13,3 +13,16 @@ node_modules
 .bug-hunter/
 .agents/
 *.tsbuildinfo
+
+# Oracle / OCI Secrets & Wallets (NEVER commit)
+backend/dist/
+backend/.env
+backend/.env.*
+!backend/.env.example
+wallet/
+infrastructure/oracle/wallet/
+*.pem
+*.key
+*.p12
+*.sso
+*.jks

@@ -1,0 +1,89 @@
+# TRUVO Production Backend Stack for Oracle Cloud Always Free Ampere A1 VM (ARM64)
+# Only Caddy exposes ports 80 and 443. The Node.js API stays isolated on the private network.
+
+services:
+  truvo-api:
+    image: ${TRUVO_BACKEND_IMAGE:-ghcr.io/OWNER/truvo-agency-os-backend:latest}
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    container_name: truvo-api
+    restart: unless-stopped
+    env_file:
+      - ${TRUVO_BACKEND_ENV_FILE:-../../backend/.env.example}
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3001"
+      ORACLE_WALLET_DIR: /run/secrets/oracle-wallet
+    volumes:
+      - ${ORACLE_WALLET_HOST_DIR:-/opt/truvo/secrets/oracle-wallet}:/run/secrets/oracle-wallet:ro
+    networks:
+      - truvo_internal
+    read_only: true
+    tmpfs:
+      - /tmp:size=64M,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.50"
+          memory: 2G
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/api/v1/health/live').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  caddy:
+    image: caddy:2.9-alpine
+    container_name: truvo-caddy
+    restart: unless-stopped
+    depends_on:
+      truvo-api:
+        condition: service_healthy
+    environment:
+      API_DOMAIN: ${API_DOMAIN:-api.example.com}
+      ACME_EMAIL: ${ACME_EMAIL:-ops@example.com}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - truvo_internal
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+networks:
+  truvo_internal:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:
