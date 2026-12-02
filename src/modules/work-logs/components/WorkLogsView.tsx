@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import styles from "@/components/time-tracking.module.css";
 import { eachDayOfInterval, endOfWeek, format, startOfWeek } from "date-fns";
 import {
   deleteTimeEntry,
@@ -76,7 +77,7 @@ export function WorkLogsView({
   const maxDayMinutes = Math.max(60, ...weeklyDays.map((d) => d.minutes));
 
   return (
-    <div className="space-y-6">
+    <div className={`${styles.page} min-w-0 space-y-6`}>
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard
           label="Billable hours"
@@ -97,15 +98,15 @@ export function WorkLogsView({
       </div>
 
       {/* Live Timer */}
-      <Card className="bg-[#080808] p-6 text-[#F4F4F2]">
+      <Card className={`${styles.timer} p-4 text-ink sm:p-6`}>
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <div className="text-[12px] text-neutral-400">Live work timer</div>
+            <div className="text-[12px] text-secondary">Live work timer</div>
             <div className="type-display mt-1 font-mono text-[40px] font-medium tabular-nums">
               {formattedClock}
             </div>
             {running && (
-              <div className="mt-1 text-[13px] text-neutral-400">
+              <div className="mt-1 text-[13px] text-secondary">
                 Running: {running.description}
               </div>
             )}
@@ -126,17 +127,19 @@ export function WorkLogsView({
                 await startTimer(fd);
                 toast.success("Timer started.");
               }}
-              className="flex flex-1 flex-wrap items-center justify-end gap-2"
+              className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2"
             >
               <input
+                aria-label="Work description"
                 name="description"
                 required
                 placeholder="What are you working on?"
-                className="h-10 min-w-[200px] flex-1 rounded-[8px] border border-white/15 bg-white/5 px-3 text-[13px] text-[#F4F4F2] outline-none focus:border-brand"
+                className="h-10 min-w-0 w-full sm:w-auto sm:min-w-[200px] flex-1 rounded-[8px] border border-line bg-surface px-3 text-[13px] text-ink outline-none focus:border-brand"
               />
               <select
+                aria-label="Project"
                 name="project_id"
-                className="h-10 rounded-[8px] border border-white/15 bg-[#141414] px-3 text-[12px] text-[#F4F4F2] outline-none focus:border-brand"
+                className="h-10 min-w-0 max-w-full rounded-[8px] border border-line bg-surface px-3 text-[12px] text-ink outline-none focus:border-brand"
               >
                 <option value="">Project (optional)</option>
                 {projects.map((p) => (
@@ -146,8 +149,9 @@ export function WorkLogsView({
                 ))}
               </select>
               <select
+                aria-label="Task"
                 name="task_id"
-                className="h-10 rounded-[8px] border border-white/15 bg-[#141414] px-3 text-[12px] text-[#F4F4F2] outline-none focus:border-brand"
+                className="h-10 min-w-0 max-w-full rounded-[8px] border border-line bg-surface px-3 text-[12px] text-ink outline-none focus:border-brand"
               >
                 <option value="">Task (optional)</option>
                 {tasks.map((t) => (
@@ -166,13 +170,13 @@ export function WorkLogsView({
 
       {/* Weekly Timesheet Strip */}
       <Card className="p-6">
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-[15px] font-medium text-ink">Weekly timesheet</h3>
           <span className="font-mono text-[12px] text-muted">
             {formatMinutes(weeklyDays.reduce((s, d) => s + d.minutes, 0))} this week
           </span>
         </div>
-        <div className="grid grid-cols-7 gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
           {weeklyDays.map((day) => {
             const pct = Math.max(4, Math.round((day.minutes / maxDayMinutes) * 100));
             return (
@@ -207,15 +211,17 @@ export function WorkLogsView({
               toast.error(e instanceof Error ? e.message : "Failed to log work.");
             }
           }}
-          className="mt-4 grid gap-3 md:grid-cols-5"
+          className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-5"
         >
           <div className="md:col-span-2">
             <FieldLabel>Work description *</FieldLabel>
-            <Input name="description" required placeholder="Campaign audit and reporting" />
+            <Input aria-label="Work description"
+                name="description" required placeholder="Campaign audit and reporting" />
           </div>
           <div>
             <FieldLabel>Project</FieldLabel>
-            <Select name="project_id" defaultValue="">
+            <Select aria-label="Project"
+                name="project_id" defaultValue="">
               <option value="">None</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -226,18 +232,18 @@ export function WorkLogsView({
           </div>
           <div>
             <FieldLabel>Duration (minutes) *</FieldLabel>
-            <Input name="duration_minutes" type="number" min={1} required placeholder="90" />
+            <Input aria-label="Duration in minutes" name="duration_minutes" type="number" min={1} required placeholder="90" />
           </div>
           <div>
             <FieldLabel>Date *</FieldLabel>
             <Input
-              name="work_date"
+              aria-label="Work date" name="work_date"
               type="date"
               required
               defaultValue={todayIso}
             />
           </div>
-          <div className="flex items-center justify-between md:col-span-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 md:col-span-2 xl:col-span-5">
             <label className="inline-flex items-center gap-2 text-[13px] text-ink">
               <input
                 type="checkbox"
@@ -257,6 +263,7 @@ export function WorkLogsView({
       {/* Filters + Table */}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Select
+          aria-label="Filter by project"
           value={projectFilter}
           onChange={(e) => setProjectFilter(e.target.value)}
           className="h-9 w-48 text-[13px]"
@@ -269,6 +276,7 @@ export function WorkLogsView({
           ))}
         </Select>
         <Select
+          aria-label="Filter by billable status"
           value={billableFilter}
           onChange={(e) => setBillableFilter(e.target.value)}
           className="h-9 w-40 text-[13px]"
@@ -280,7 +288,7 @@ export function WorkLogsView({
       </div>
 
       <Card className="overflow-hidden">
-        <div className="scrollbar-thin overflow-x-auto">
+        <div role="region" aria-label="Work logs" tabIndex={0} className="scrollbar-thin overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
           <table className="w-full min-w-[740px] text-left text-[13px]">
             <thead className="border-b border-line bg-surface-muted text-[12px] font-medium text-muted">
               <tr>
@@ -304,12 +312,14 @@ export function WorkLogsView({
                 filteredEntries.map((e) => (
                   <tr key={e.id} className="hover:bg-surface-muted/60">
                     <td className="px-5 py-3.5">
-                      <div className="font-medium text-ink">{e.description}</div>
+                      <div className="font-medium text-ink">{e.description || "No description"}</div>
                       <div className="font-mono text-[11px] text-muted">{e.work_date}</div>
                     </td>
                     <td className="px-5 py-3.5 text-ink">{e.user_name}</td>
                     <td className="px-5 py-3.5 text-muted">
-                      {e.project_title ?? e.task_title ?? "—"}
+                      {e.project_title && <div>{e.project_title}</div>}
+                      {e.task_title && <div>{e.task_title}</div>}
+                      {!e.project_title && !e.task_title && "—"}
                     </td>
                     <td className="px-5 py-3.5 font-mono text-[12px] text-ink">
                       {e.is_running

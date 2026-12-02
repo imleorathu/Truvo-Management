@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import styles from "@/components/time-tracking.module.css";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval } from "date-fns";
 import { Check, Coffee, LogIn, LogOut, MessageSquare, X } from "lucide-react";
 import { Button, Card, Input, Select, StatusPill } from "@/components/ui";
@@ -77,7 +78,7 @@ export function AttendanceView({ data }: { data: AttendancePageData }) {
   );
 
   return (
-    <div className="space-y-6">
+    <div className={`${styles.page} min-w-0 space-y-6`}>
       {/* KPI strip */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
@@ -116,16 +117,16 @@ export function AttendanceView({ data }: { data: AttendancePageData }) {
       </div>
 
       {/* Live Daily Clock-In / Clock-Out Console */}
-      <Card className="bg-[#080808] p-6 text-[#F4F4F2]">
+      <Card className={`${styles.timer} p-4 text-ink sm:p-6`}>
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <div className="text-[12px] text-neutral-400">
+            <div className="text-[12px] text-secondary">
               Daily attendance · {data.todayDate}
             </div>
-            <div className="type-display mt-1 font-mono text-[40px] font-medium tabular-nums text-[#F4F4F2]">
+            <div className="type-display mt-1 font-mono text-[40px] font-medium tabular-nums text-ink">
               {formattedElapsed}
             </div>
-            <div className="mt-1 flex flex-wrap items-center gap-3 text-[13px] text-neutral-400">
+            <div className="mt-1 flex flex-wrap items-center gap-3 text-[13px] text-secondary">
               {data.myTodayRecord ? (
                 <>
                   <span>
@@ -150,20 +151,22 @@ export function AttendanceView({ data }: { data: AttendancePageData }) {
             {!data.myTodayRecord ? (
               <>
                 <select
+                  aria-label="Work location"
                   value={workMode}
                   onChange={(e) =>
                     setWorkMode(e.target.value as "present" | "remote")
                   }
-                  className="h-10 rounded-[8px] border border-white/15 bg-[#141414] px-3 text-[13px] text-[#F4F4F2] outline-none focus:border-brand"
+                  className="h-10 min-w-0 max-w-full rounded-[8px] border border-line bg-surface px-3 text-[13px] text-ink outline-none focus:border-brand"
                 >
                   <option value="present">In studio</option>
                   <option value="remote">Remote</option>
                 </select>
                 <input
+                  aria-label="Shift note"
                   value={shiftNote}
                   onChange={(e) => setShiftNote(e.target.value)}
                   placeholder="Optional shift note"
-                  className="h-10 min-w-[200px] rounded-[8px] border border-white/15 bg-[#141414] px-3 text-[13px] text-[#F4F4F2] placeholder:text-neutral-500 outline-none focus:border-brand"
+                  className="h-10 min-w-0 w-full sm:w-auto sm:min-w-[200px] rounded-[8px] border border-line bg-surface px-3 text-[13px] text-ink placeholder:text-muted outline-none focus:border-brand"
                 />
                 <Button
                   size="lg"
@@ -176,16 +179,17 @@ export function AttendanceView({ data }: { data: AttendancePageData }) {
             ) : isClockedIn ? (
               <>
                 <input
+                  aria-label="Shift note"
                   value={shiftNote}
                   onChange={(e) => setShiftNote(e.target.value)}
                   placeholder="Wrap-up note (optional)"
-                  className="h-10 min-w-[180px] rounded-[8px] border border-white/15 bg-[#141414] px-3 text-[13px] text-[#F4F4F2] placeholder:text-neutral-500 outline-none focus:border-brand"
+                  className="h-10 min-w-0 w-full sm:w-auto sm:min-w-[180px] rounded-[8px] border border-line bg-surface px-3 text-[13px] text-ink placeholder:text-muted outline-none focus:border-brand"
                 />
                 <button
                   type="button"
                   disabled={busy}
                   onClick={handleToggleBreak}
-                  className="inline-flex h-10 items-center gap-2 rounded-[8px] border border-white/15 bg-white/10 px-4 text-[13px] font-medium text-[#F4F4F2] hover:bg-white/15 disabled:opacity-50"
+                  className="inline-flex h-10 items-center gap-2 rounded-[8px] border border-line bg-surface-muted px-4 text-[13px] font-medium text-ink hover:bg-surface disabled:opacity-50"
                 >
                   <Coffee size={15} strokeWidth={1.5} />
                   {isOnBreak ? "End break" : "Start break"}
@@ -199,7 +203,7 @@ export function AttendanceView({ data }: { data: AttendancePageData }) {
                 </Button>
               </>
             ) : (
-              <div className="rounded-[8px] border border-white/15 bg-white/5 px-4 py-2.5 text-[13px] text-neutral-300">
+              <div className="rounded-[8px] border border-line bg-surface px-4 py-2.5 text-[13px] text-secondary">
                 Shift completed ({formatMinutes(data.myTodayRecord.worked_minutes)})
               </div>
             )}
@@ -222,6 +226,7 @@ export function AttendanceView({ data }: { data: AttendancePageData }) {
         {tab === "history" && (
           <div className="flex flex-wrap items-center gap-2">
             <Select
+              aria-label="Filter by team member"
               value={memberFilter}
               onChange={(e) => setMemberFilter(e.target.value)}
               className="h-9 w-44 text-[13px]"
@@ -234,6 +239,7 @@ export function AttendanceView({ data }: { data: AttendancePageData }) {
               ))}
             </Select>
             <Select
+              aria-label="Filter by attendance status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="h-9 w-36 text-[13px]"
@@ -262,13 +268,15 @@ export function AttendanceView({ data }: { data: AttendancePageData }) {
                 setCorrectionRecordId(null);
                 setCorrectionNote("");
               }}
-              className="text-muted hover:text-ink"
+              aria-label="Close correction request"
+              className="shrink-0 p-2 text-muted hover:text-ink"
             >
               <X size={16} />
             </button>
           </div>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             <Input
+              aria-label="Correction explanation"
               value={correctionNote}
               onChange={(e) => setCorrectionNote(e.target.value)}
               placeholder="Explain missed punch or adjusted time..."
@@ -291,7 +299,7 @@ export function AttendanceView({ data }: { data: AttendancePageData }) {
 
       {tab === "history" ? (
         <Card className="overflow-hidden">
-          <div className="scrollbar-thin overflow-x-auto">
+          <div role="region" aria-label="Attendance records" tabIndex={0} className="scrollbar-thin overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
             <table className="w-full min-w-[780px] text-left text-[13px]">
               <thead className="border-b border-line bg-surface-muted text-[12px] font-medium text-muted">
                 <tr>
@@ -390,7 +398,7 @@ export function AttendanceView({ data }: { data: AttendancePageData }) {
         </Card>
       ) : (
         <Card className="p-6">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-[15px] font-medium text-ink">
               Your {formatMonthYearInTz(data.todayDate)} attendance calendar
             </h3>
