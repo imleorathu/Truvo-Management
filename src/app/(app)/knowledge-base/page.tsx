@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { Card, EmptyState, FieldLabel, Input, Select, StatusPill, SubmitButton, Textarea } from "@/components/ui";
 import { createKnowledgeArticle, deleteKnowledgeArticle } from "@/lib/actions";
@@ -8,6 +9,7 @@ import { format } from "date-fns";
 
 export default async function KnowledgeBasePage() {
   const ctx = await getWorkspaceContext();
+  requirePermission(ctx, "knowledge.view");
   const supabase = await createClient();
 
   const { data: articles } = await supabase

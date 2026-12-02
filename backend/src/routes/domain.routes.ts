@@ -3,7 +3,10 @@ import { z } from "zod";
 import type { BackendEnv } from "../config/env.js";
 import { executeStatement, queryRows, withTransaction } from "../config/oracle.js";
 import {
+  canViewFinanceRole,
   createAuthMiddleware,
+  isProjectLeaderRole,
+  requireInternalUser,
   requireRole,
   verifyCsrfToken,
 } from "../middleware/auth.middleware.js";
@@ -53,16 +56,13 @@ const workLogSchema = z.object({
 
 export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv) {
   const requireAuth = createAuthMiddleware(env);
+  const enforceCsrf = async (request: Parameters<typeof verifyCsrfToken>[0]) => {
+    verifyCsrfToken(request);
+  };
   const storage = new OciObjectStorageService(env);
 
-  app.addHook("preHandler", async (request) => {
-    if (request.url.startsWith("/api/v1/") && !request.url.startsWith("/api/v1/health") && !request.url.startsWith("/api/v1/auth/")) {
-      verifyCsrfToken(request);
-    }
-  });
-
-  // 1. Users & Team Directory
-  app.get("/api/v1/users", { preHandler: [requireAuth] }, async (request) => {
+  // 1. Users & Team Directory (internal agency members only)
+  app.get("/api/v1/users", { preHandler: [requireAuth, requireInternalUser] }, async (request) => {
     const rows = await queryRows(
       `SELECT p.id, p.email, p.full_name, p.avatar_url, p.job_title, m.role, m.department_id, m.status
          FROM memberships m
@@ -78,7 +78,7 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
 
   app.delete(
     "/api/v1/users/:userId",
-    { preHandler: [requireAuth, requireRole("admin")] },
+    { preHandler: [requireAuth, enforceCsrf, requireRole("admin")] },
     async (request) => {
       const targetUserId = (request.params as { userId: string }).userId;
       const actor = request.auth!;
@@ -180,32 +180,52 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
     return { data: rows[0] ?? null };
   });
 
-  // 4. Projects
+  // 4. Projects (Role-scoped visibility + finance column isolation)
   app.get("/api/v1/projects", { preHandler: [requireAuth] }, async (request) => {
-    const isClient = request.auth!.role === "client";
-    const sql = isClient
-      ? `SELECT p.id, p.name, p.code, p.status, p.priority, p.progress, p.due_date, p.client_id
+    const { role, organizationId, userId } = request.auth!;
+    const isClient = role === "client";
+    const isLeader = isProjectLeaderRole(role) || role === "finance_manager";
+    const showFinance = canViewFinanceRole(role);
+
+    if (isClient) {
+      const rows = await queryRows(
+        `SELECT p.id, p.name, p.code, p.status, p.priority, p.progress, p.due_date, p.client_id
            FROM projects p
            JOIN client_users cu ON cu.client_id = p.client_id AND cu.organization_id = p.organization_id
           WHERE p.organization_id = :organizationId
             AND cu.user_id = :userId
             AND p.client_visible = 1
-          ORDER BY p.updated_at DESC`
-      : `SELECT id, name, code, status, priority, budget, spent, progress, start_date, due_date, client_id, department_id
-           FROM projects
-          WHERE organization_id = :organizationId
-          ORDER BY updated_at DESC`;
+          ORDER BY p.updated_at DESC`,
+        { organizationId, userId }
+      );
+      return { data: rows };
+    }
 
-    const binds = isClient
-      ? { organizationId: request.auth!.organizationId, userId: request.auth!.userId }
-      : { organizationId: request.auth!.organizationId };
-    const rows = await queryRows(sql, binds);
+    const financeCols = showFinance ? ", p.budget, p.spent" : "";
+    const visibilityFilter = isLeader
+      ? ""
+      : ` AND (
+            p.lead_id = :userId
+            OR EXISTS (
+              SELECT 1 FROM project_members pm
+               WHERE pm.project_id = p.id
+                 AND pm.organization_id = p.organization_id
+                 AND pm.user_id = :userId
+            )
+          )`;
+    const rows = await queryRows(
+      `SELECT p.id, p.name, p.code, p.status, p.priority${financeCols}, p.progress, p.start_date, p.due_date, p.client_id, p.department_id
+         FROM projects p
+        WHERE p.organization_id = :organizationId${visibilityFilter}
+        ORDER BY p.updated_at DESC`,
+      isLeader ? { organizationId } : { organizationId, userId }
+    );
     return { data: rows };
   });
 
   app.post(
     "/api/v1/projects",
-    { preHandler: [requireAuth, requireRole("manager")] },
+    { preHandler: [requireAuth, enforceCsrf, requireRole("manager")] },
     async (request, reply) => {
       const parsed = createProjectSchema.safeParse(request.body);
       if (!parsed.success) {
@@ -239,10 +259,10 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
     }
   );
 
-  // 5. Tasks (Strict role + assignment visibility isolation)
+  // 5. Tasks (Strict role + assignment + client isolation)
   app.get("/api/v1/tasks", { preHandler: [requireAuth] }, async (request) => {
     const projectId = (request.query as { projectId?: string })?.projectId;
-    const isLeader = ["owner", "admin", "manager"].includes(request.auth!.role);
+    const isLeader = isProjectLeaderRole(request.auth!.role);
     const isClient = request.auth!.role === "client";
 
     const rows = await queryRows(
@@ -252,7 +272,20 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
           AND (:projectId IS NULL OR t.project_id = :projectId)
           AND (
             :isLeader = 1
-            OR (:isClient = 1 AND t.client_visible = 1)
+            OR (
+              :isClient = 1
+              AND t.client_visible = 1
+              AND EXISTS (
+                SELECT 1
+                  FROM projects p
+                  JOIN client_users cu
+                    ON cu.client_id = p.client_id
+                   AND cu.organization_id = p.organization_id
+                 WHERE p.id = t.project_id
+                   AND p.organization_id = t.organization_id
+                   AND cu.user_id = :userId
+              )
+            )
             OR (
               :isClient = 0 AND (
                 t.assignee_id = :userId
@@ -279,7 +312,7 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
 
   app.get("/api/v1/tasks/:taskId", { preHandler: [requireAuth] }, async (request) => {
     const taskId = (request.params as { taskId: string }).taskId;
-    const isLeader = ["owner", "admin", "manager"].includes(request.auth!.role);
+    const isLeader = isProjectLeaderRole(request.auth!.role);
     const isClient = request.auth!.role === "client";
 
     const rows = await queryRows(
@@ -289,7 +322,20 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
           AND t.organization_id = :organizationId
           AND (
             :isLeader = 1
-            OR (:isClient = 1 AND t.client_visible = 1)
+            OR (
+              :isClient = 1
+              AND t.client_visible = 1
+              AND EXISTS (
+                SELECT 1
+                  FROM projects p
+                  JOIN client_users cu
+                    ON cu.client_id = p.client_id
+                   AND cu.organization_id = p.organization_id
+                 WHERE p.id = t.project_id
+                   AND p.organization_id = t.organization_id
+                   AND cu.user_id = :userId
+              )
+            )
             OR (
               :isClient = 0 AND (
                 t.assignee_id = :userId
@@ -318,67 +364,69 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
 
   app.post(
     "/api/v1/tasks",
-    { preHandler: [requireAuth, requireRole("manager")] },
+    { preHandler: [requireAuth, enforceCsrf, requireRole("manager")] },
     async (request, reply) => {
       const parsed = createTaskSchema.safeParse(request.body);
       if (!parsed.success) {
         throw new ValidationError("Invalid task payload", parsed.error.flatten());
       }
       const id = generateId();
-      await executeStatement(
-        `INSERT INTO tasks (
-           id, organization_id, project_id, assignee_id, reporter_id,
-           title, description, status, priority, estimated_hours, client_visible
-         ) VALUES (
-           :id, :organizationId, :projectId, :assigneeId, :reporterId,
-           :title, :description, :status, :priority, :estimatedHours, :clientVisible
-         )`,
-        {
-          id,
-          organizationId: request.auth!.organizationId,
-          projectId: parsed.data.projectId ?? null,
-          assigneeId: parsed.data.assigneeId ?? null,
-          reporterId: request.auth!.userId,
-          title: parsed.data.title,
-          description: parsed.data.description ?? null,
-          status: parsed.data.status,
-          priority: parsed.data.priority,
-          estimatedHours: parsed.data.estimatedHours ?? null,
-          clientVisible: parsed.data.clientVisible ? 1 : 0,
-        }
-      );
+      await withTransaction(async (connection) => {
+        await connection.execute(
+          `INSERT INTO tasks (
+             id, organization_id, project_id, assignee_id, reporter_id,
+             title, description, status, priority, estimated_hours, client_visible
+           ) VALUES (
+             :id, :organizationId, :projectId, :assigneeId, :reporterId,
+             :title, :description, :status, :priority, :estimatedHours, :clientVisible
+           )`,
+          {
+            id,
+            organizationId: request.auth!.organizationId,
+            projectId: parsed.data.projectId ?? null,
+            assigneeId: parsed.data.assigneeId ?? null,
+            reporterId: request.auth!.userId,
+            title: parsed.data.title,
+            description: parsed.data.description ?? null,
+            status: parsed.data.status,
+            priority: parsed.data.priority,
+            estimatedHours: parsed.data.estimatedHours ?? null,
+            clientVisible: parsed.data.clientVisible ? 1 : 0,
+          }
+        );
 
-      if (parsed.data.assigneeId) {
-        await executeStatement(
-          `INSERT INTO task_assignments (id, organization_id, task_id, assigned_user_id, assigned_by_user_id)
-           VALUES (:id, :organizationId, :taskId, :assignedUserId, :assignedBy)`,
-          {
-            id: generateId(),
-            organizationId: request.auth!.organizationId,
-            taskId: id,
-            assignedUserId: parsed.data.assigneeId,
-            assignedBy: request.auth!.userId,
-          }
-        );
-        await executeStatement(
-          `INSERT INTO notifications (id, organization_id, user_id, title, body, link_url)
-           VALUES (:id, :organizationId, :userId, :title, :body, '/tasks')`,
-          {
-            id: generateId(),
-            organizationId: request.auth!.organizationId,
-            userId: parsed.data.assigneeId,
-            title: "New task assigned",
-            body: `You were assigned "${parsed.data.title}" (${parsed.data.priority} priority).`,
-          }
-        );
-      }
+        if (parsed.data.assigneeId) {
+          await connection.execute(
+            `INSERT INTO task_assignments (id, organization_id, task_id, assigned_user_id, assigned_by_user_id)
+             VALUES (:id, :organizationId, :taskId, :assignedUserId, :assignedBy)`,
+            {
+              id: generateId(),
+              organizationId: request.auth!.organizationId,
+              taskId: id,
+              assignedUserId: parsed.data.assigneeId,
+              assignedBy: request.auth!.userId,
+            }
+          );
+          await connection.execute(
+            `INSERT INTO notifications (id, organization_id, user_id, title, body, link_url)
+             VALUES (:id, :organizationId, :userId, :title, :body, '/tasks')`,
+            {
+              id: generateId(),
+              organizationId: request.auth!.organizationId,
+              userId: parsed.data.assigneeId,
+              title: "New task assigned",
+              body: `You were assigned "${parsed.data.title}" (${parsed.data.priority} priority).`,
+            }
+          );
+        }
+      });
 
       return reply.status(201).send({ id, ...parsed.data });
     }
   );
 
-  // 6. Attendance
-  app.get("/api/v1/attendance", { preHandler: [requireAuth] }, async (request) => {
+  // 6. Attendance (internal agency members only)
+  app.get("/api/v1/attendance", { preHandler: [requireAuth, requireInternalUser] }, async (request) => {
     const rows = await queryRows(
       `SELECT id, user_id, work_date, check_in_at, check_out_at, status, work_mode, total_minutes, notes
          FROM attendance_records
@@ -392,7 +440,7 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
 
   app.post(
     "/api/v1/attendance/check-in",
-    { preHandler: [requireAuth, requireRole("member")] },
+    { preHandler: [requireAuth, enforceCsrf, requireRole("member")] },
     async (request, reply) => {
       const parsed = checkInSchema.safeParse(request.body ?? {});
       if (!parsed.success) {
@@ -420,8 +468,8 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
     }
   );
 
-  // 7. Work Logs (Time Entries)
-  app.get("/api/v1/work-logs", { preHandler: [requireAuth] }, async (request) => {
+  // 7. Work Logs (Time Entries — internal agency members only)
+  app.get("/api/v1/work-logs", { preHandler: [requireAuth, requireInternalUser] }, async (request) => {
     const rows = await queryRows(
       `SELECT id, project_id, task_id, user_id, description, started_at, ended_at, duration_minutes, billable
          FROM time_entries
@@ -435,7 +483,7 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
 
   app.post(
     "/api/v1/work-logs",
-    { preHandler: [requireAuth, requireRole("member")] },
+    { preHandler: [requireAuth, enforceCsrf, requireRole("member")] },
     async (request, reply) => {
       const parsed = workLogSchema.safeParse(request.body);
       if (!parsed.success) {
@@ -465,17 +513,19 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
     }
   );
 
-  // 8. Reports (Executive Aggregates)
+  // 8. Reports (Executive Aggregates — finance totals restricted to finance roles)
   app.get(
     "/api/v1/reports/summary",
     { preHandler: [requireAuth, requireRole("manager")] },
     async (request) => {
+      const showFinance = canViewFinanceRole(request.auth!.role);
+      const financeSelect = showFinance
+        ? `, NVL(SUM(budget), 0) AS total_budget, NVL(SUM(spent), 0) AS total_spent`
+        : "";
       const [projectStats, taskStats, timeStats] = await Promise.all([
         queryRows(
           `SELECT COUNT(*) AS total_projects,
-                  SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active_projects,
-                  NVL(SUM(budget), 0) AS total_budget,
-                  NVL(SUM(spent), 0) AS total_spent
+                  SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active_projects${financeSelect}
              FROM projects WHERE organization_id = :organizationId`,
           { organizationId: request.auth!.organizationId }
         ),
@@ -514,26 +564,53 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
     return { data: rows };
   });
 
-  // 10. Private Files (Backend-mediated OCI Object Storage)
+  // 10. Private Files (Backend-mediated OCI Object Storage — strict tenant, client & project isolation)
   app.get("/api/v1/files", { preHandler: [requireAuth] }, async (request) => {
+    const { role, organizationId, userId } = request.auth!;
+    const isClient = role === "client";
+    const isLeader = isProjectLeaderRole(role);
+
+    if (isClient) {
+      const rows = await queryRows(
+        `SELECT pf.id, pf.project_id, pf.task_id, pf.file_name, pf.mime_type, pf.file_size_bytes, pf.created_at
+           FROM project_files pf
+           JOIN projects p ON p.id = pf.project_id AND p.organization_id = pf.organization_id
+           JOIN client_users cu ON cu.client_id = p.client_id AND cu.organization_id = p.organization_id
+          WHERE pf.organization_id = :organizationId
+            AND pf.client_visible = 1
+            AND cu.user_id = :userId
+          ORDER BY pf.created_at DESC
+          FETCH FIRST 100 ROWS ONLY`,
+        { organizationId, userId }
+      );
+      return { data: rows };
+    }
+
+    const visibilityFilter = isLeader
+      ? ""
+      : ` AND (
+            pf.uploaded_by = :userId
+            OR EXISTS (
+              SELECT 1 FROM project_members pm
+               WHERE pm.project_id = pf.project_id
+                 AND pm.organization_id = pf.organization_id
+                 AND pm.user_id = :userId
+            )
+          )`;
     const rows = await queryRows(
-      `SELECT id, project_id, task_id, file_name, mime_type, file_size_bytes, created_at
-         FROM project_files
-        WHERE organization_id = :organizationId
-          AND (:isClient = 0 OR client_visible = 1)
-        ORDER BY created_at DESC
+      `SELECT pf.id, pf.project_id, pf.task_id, pf.file_name, pf.mime_type, pf.file_size_bytes, pf.created_at
+         FROM project_files pf
+        WHERE pf.organization_id = :organizationId${visibilityFilter}
+        ORDER BY pf.created_at DESC
         FETCH FIRST 100 ROWS ONLY`,
-      {
-        organizationId: request.auth!.organizationId,
-        isClient: request.auth!.role === "client" ? 1 : 0,
-      }
+      isLeader ? { organizationId } : { organizationId, userId }
     );
     return { data: rows };
   });
 
   app.post(
     "/api/v1/files/upload",
-    { preHandler: [requireAuth, requireRole("member")] },
+    { preHandler: [requireAuth, enforceCsrf, requireRole("member")] },
     async (request, reply) => {
       const file = await request.file();
       if (!file) {

@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { ContentCalendarClient } from "@/components/content-calendar-client";
 
@@ -10,6 +11,7 @@ export default async function ContentCalendarPage({
 }) {
   const sp = await searchParams;
   const ctx = await getWorkspaceContext();
+  requirePermission(ctx, "creative.view");
   const supabase = await createClient();
 
   const [itemsRes, clientsRes] = await Promise.all([

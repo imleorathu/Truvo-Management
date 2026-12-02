@@ -1,36 +1,33 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/services/supabase/server";
+import { getOptionalWorkspaceContext } from "@/services/supabase/workspace";
+import { enforceApiPermission } from "@/lib/rbac";
+import { hasPermission } from "@/lib/rbac/permissions";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
+  const ctx = await getOptionalWorkspaceContext();
+  if (!ctx) {
     return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
-
-  const { data: membership } = await supabase
-    .from("memberships")
-    .select("organization_id, role, organizations(name)")
-    .eq("user_id", user.id)
-    .limit(1)
-    .maybeSingle();
-
-  if (!membership?.organization_id) {
-    return NextResponse.json({ error: "Workspace membership required." }, { status: 403 });
-  }
-
-  if (membership.role === "client") {
+  if (ctx.role === "client") {
     return NextResponse.json(
       { error: "Assistant is restricted to internal agency members." },
       { status: 403 }
     );
   }
+  const denied = enforceApiPermission(ctx, "ai.view");
+  if (denied) return denied;
 
-  const orgId = membership.organization_id;
+  const supabase = await createClient();
+  const orgId = ctx.organizationId;
+  const user = { id: ctx.user.id };
+  const membership = {
+    organization_id: ctx.organizationId,
+    role: ctx.role,
+    organizations: { name: ctx.organizationName },
+  };
   const body = (await request.json().catch(() => ({}))) as {
     messages?: ChatMessage[];
     conversationId?: string;
@@ -47,7 +44,9 @@ export async function POST(request: Request) {
   }
 
   const today = new Date().toISOString().slice(0, 10);
-  const canSeeFinance = ["owner", "admin", "finance_manager"].includes(membership.role);
+  const canSeeFinance = hasPermission(ctx.permissions, "finance.view");
+  const canSeeClients = hasPermission(ctx.permissions, "clients.view");
+  const canSeeApprovals = hasPermission(ctx.permissions, "approvals.view");
 
   const [projectsRes, tasksRes, clientsRes, approvalsRes, invoicesRes] = await Promise.all([
     canSeeFinance
@@ -62,8 +61,12 @@ export async function POST(request: Request) {
           .eq("organization_id", orgId)
           .limit(20),
     supabase.from("tasks").select("title, status, priority, due_date").eq("organization_id", orgId).limit(30),
-    supabase.from("clients").select("name, status, industry").eq("organization_id", orgId).limit(20),
-    supabase.from("creative_approvals").select("title, status").eq("organization_id", orgId).limit(15),
+    canSeeClients
+      ? supabase.from("clients").select("name, status, industry").eq("organization_id", orgId).limit(20)
+      : Promise.resolve({ data: [] }),
+    canSeeApprovals
+      ? supabase.from("creative_approvals").select("title, status").eq("organization_id", orgId).limit(15)
+      : Promise.resolve({ data: [] }),
     canSeeFinance
       ? supabase.from("invoices").select("invoice_number, amount, status, due_date").eq("organization_id", orgId).limit(15)
       : Promise.resolve({ data: [] }),

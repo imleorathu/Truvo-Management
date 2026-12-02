@@ -152,6 +152,7 @@ export function TasksView({
 
         <div className="flex flex-wrap items-center gap-2">
           <Select
+            aria-label="Filter by project"
             value={projectFilter}
             onChange={(e) => setProjectFilter(e.target.value)}
             className="h-9 w-44 py-1 text-xs"
@@ -164,6 +165,7 @@ export function TasksView({
             ))}
           </Select>
           <Select
+            aria-label="Filter by assignee"
             value={assigneeFilter}
             onChange={(e) => setAssigneeFilter(e.target.value)}
             className="h-9 w-40 py-1 text-xs"
@@ -178,6 +180,7 @@ export function TasksView({
           <div className="relative w-48">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <Input
+              aria-label="Search tasks"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search tasks..."
@@ -418,6 +421,7 @@ export function TasksView({
               <div className="flex items-center gap-2">
                 <StatusPill value={t.priority} />
                 <select
+                  aria-label={`Change status for ${t.title}`}
                   value={t.status}
                   onChange={(e) => moveTask(t.id, e.target.value)}
                   className="rounded-[8px] border border-line bg-surface px-2.5 py-1.5 text-[12px] font-medium text-ink"
@@ -460,6 +464,7 @@ export function TasksView({
                     </td>
                     <td className="px-5 py-3.5">
                       <select
+                        aria-label={`Change status for ${t.title}`}
                         value={t.status}
                         onClick={(e) => e.stopPropagation()}
                         onChange={(e) => moveTask(t.id, e.target.value)}

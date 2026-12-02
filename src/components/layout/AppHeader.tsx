@@ -76,6 +76,8 @@ export function AppHeader({
           <div className="relative">
             <button
               onClick={onToggleQuickCreate}
+              aria-label="Quick create"
+              aria-expanded={quickCreateOpen}
               className="apple-press inline-flex h-9 items-center gap-1.5 rounded-[8px] bg-brand px-3.5 text-[13px] font-medium text-[#080808] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-brand-hover"
             >
               <Plus size={16} strokeWidth={1.5} />

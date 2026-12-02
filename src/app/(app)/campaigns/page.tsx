@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { Button, Card, EmptyState, FieldLabel, Input, Select, StatusPill, Textarea } from "@/components/ui";
 import { createCampaign, deleteCampaign, updateCampaignProgress } from "@/lib/actions";
@@ -25,6 +26,7 @@ export default async function CampaignsPage({
 }) {
   const sp = await searchParams;
   const ctx = await getWorkspaceContext();
+  requirePermission(ctx, "campaigns.view");
   const supabase = await createClient();
 
   const [campaignsRes, clientsRes, membersRes] = await Promise.all([

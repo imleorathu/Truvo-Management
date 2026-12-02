@@ -7,12 +7,45 @@ import { after } from "next/server";
 import { createClient } from "@/services/supabase/server";
 import { getWorkspaceContext } from "@/services/supabase/workspace";
 import { modules } from "@/config/modules";
+import { hasPermission, type Permission } from "@/lib/rbac/permissions";
 import { runAutomations } from "@/services/integrations/automation.service";
 import { assertOptionalHttpUrl } from "@/utils/url";
+import type { WorkspaceContext } from "@/types";
 
 const MANAGER_ROLES = ["owner", "admin", "department_manager", "project_manager"];
 const FINANCE_ROLES = ["owner", "admin", "finance_manager"];
 const ADMIN_ROLES = ["owner", "admin"];
+
+function assertPermission(
+  ctx: WorkspaceContext,
+  permission: Permission,
+  message?: string
+) {
+  if (!hasPermission(ctx.permissions, permission)) {
+    throw new Error(message ?? `You do not have permission (${permission}) for this action.`);
+  }
+}
+
+async function scheduleAutomations(
+  organizationId: string,
+  actorId: string,
+  event: string,
+  payload: Record<string, unknown>
+) {
+  const run = async () => {
+    try {
+      const bgSupabase = await createClient();
+      await runAutomations(bgSupabase, organizationId, actorId, event, payload);
+    } catch {
+      // Never block or fail a primary user mutation if background automations error
+    }
+  };
+  try {
+    after(run);
+  } catch {
+    await run();
+  }
+}
 const VALID_WORKSPACE_ROLES = [
   "owner",
   "admin",
@@ -105,6 +138,12 @@ export async function createRecord(section: string, formData: FormData) {
     throw new Error("This module does not support creating records.");
   }
   const ctx = await getWorkspaceContext();
+  if (ctx.role === "client") {
+    throw new Error("Clients cannot create internal workspace records.");
+  }
+  if (section === "brand-assets") {
+    assertPermission(ctx, "creative.view", "You do not have permission to create brand assets.");
+  }
   const supabase = await createClient();
   const row: Record<string, unknown> = { organization_id: ctx.organizationId };
   for (const field of config.fields) {
@@ -147,6 +186,7 @@ export async function createRecord(section: string, formData: FormData) {
 // ==========================================
 export async function createClientRecord(formData: FormData) {
   const ctx = await getWorkspaceContext();
+  assertPermission(ctx, "clients.manage", "You do not have permission to create clients.");
   const supabase = await createClient();
   const name = str(formData, "name");
   if (!name) throw new Error("Client name is required.");
@@ -179,6 +219,7 @@ export async function createClientRecord(formData: FormData) {
 
 export async function updateClientRecord(clientId: string, formData: FormData) {
   const ctx = await getWorkspaceContext();
+  assertPermission(ctx, "clients.manage", "You do not have permission to update clients.");
   const supabase = await createClient();
   const name = str(formData, "name");
   if (!name) throw new Error("Client name is required.");
@@ -208,6 +249,7 @@ export async function updateClientRecord(clientId: string, formData: FormData) {
 
 export async function deleteClientRecord(clientId: string) {
   const ctx = await getWorkspaceContext();
+  assertPermission(ctx, "clients.manage", "You do not have permission to delete clients.");
   const supabase = await createClient();
   const { error } = await supabase
     .from("clients")
@@ -222,6 +264,7 @@ export async function deleteClientRecord(clientId: string) {
 
 export async function addClientContact(clientId: string, formData: FormData) {
   const ctx = await getWorkspaceContext();
+  assertPermission(ctx, "clients.manage", "You do not have permission to add client contacts.");
   const supabase = await createClient();
   const name = str(formData, "name");
   if (!name) throw new Error("Contact name is required.");
@@ -240,6 +283,7 @@ export async function addClientContact(clientId: string, formData: FormData) {
 
 export async function addClientService(clientId: string, formData: FormData) {
   const ctx = await getWorkspaceContext();
+  assertPermission(ctx, "clients.manage", "You do not have permission to add client services.");
   const supabase = await createClient();
   const name = str(formData, "name");
   if (!name) throw new Error("Service name is required.");
@@ -266,6 +310,8 @@ export async function addClientService(clientId: string, formData: FormData) {
 
 export async function addClientCommunication(clientId: string, formData: FormData) {
   const ctx = await getWorkspaceContext();
+  assertPermission(ctx, "clients.view", "You do not have permission to log client communication.");
+  if (ctx.role === "client") throw new Error("Forbidden.");
   const supabase = await createClient();
   const subject = str(formData, "subject");
   const summary = str(formData, "summary");
@@ -392,7 +438,7 @@ export async function createProject(formData: FormData) {
   }
 
   await logActivity(ctx.organizationId, ctx.user.id, "project.created", "projects", `Created project "${title}"`, data.id);
-  await runAutomations(supabase, ctx.organizationId, ctx.user.id, "project.created", {
+  await scheduleAutomations(ctx.organizationId, ctx.user.id, "project.created", {
     entityId: data.id,
     entityType: "projects",
     projectId: data.id,
@@ -405,6 +451,7 @@ export async function createProject(formData: FormData) {
 
 export async function updateProjectStatus(projectId: string, status: string) {
   const ctx = await getWorkspaceContext();
+  assertPermission(ctx, "projects.edit", "You do not have permission to update projects.");
   const supabase = await createClient();
   const { error } = await supabase
     .from("projects")
@@ -420,6 +467,7 @@ export async function updateProjectStatus(projectId: string, status: string) {
 
 export async function duplicateProject(projectId: string) {
   const ctx = await getWorkspaceContext();
+  assertPermission(ctx, "projects.create", "You do not have permission to duplicate projects.");
   const supabase = await createClient();
   const { data: orig, error } = await supabase
     .from("projects")
@@ -472,6 +520,7 @@ export async function duplicateProject(projectId: string) {
 
 export async function archiveProject(projectId: string, archived: boolean) {
   const ctx = await getWorkspaceContext();
+  assertPermission(ctx, "projects.edit", "You do not have permission to archive projects.");
   const supabase = await createClient();
   const { error } = await supabase
     .from("projects")
@@ -485,6 +534,7 @@ export async function archiveProject(projectId: string, archived: boolean) {
 
 export async function deleteProject(projectId: string) {
   const ctx = await getWorkspaceContext();
+  assertPermission(ctx, "projects.delete", "You do not have permission to delete projects.");
   const supabase = await createClient();
   const { error } = await supabase
     .from("projects")
@@ -525,6 +575,7 @@ export async function toggleMilestone(milestoneId: string, projectId: string, co
 
 export async function addProjectMember(projectId: string, formData: FormData) {
   const ctx = await getWorkspaceContext();
+  assertPermission(ctx, "projects.manage", "You do not have permission to assign project members.");
   const supabase = await createClient();
   const userId = str(formData, "user_id");
   if (!userId) throw new Error("Select a team member.");
@@ -567,6 +618,7 @@ export async function createProjectTemplate(formData: FormData) {
 // ==========================================
 export async function createTask(formData: FormData) {
   const ctx = await getWorkspaceContext();
+  assertPermission(ctx, "tasks.create", "You do not have permission to create tasks.");
   const supabase = await createClient();
   const title = str(formData, "title");
   const projectId = str(formData, "project_id");
@@ -617,7 +669,7 @@ export async function createTask(formData: FormData) {
   }
 
   await logActivity(ctx.organizationId, ctx.user.id, "task.created", "tasks", `Created task "${title}"`, data.id);
-  await runAutomations(supabase, ctx.organizationId, ctx.user.id, "task.created", {
+  await scheduleAutomations(ctx.organizationId, ctx.user.id, "task.created", {
     entityId: data.id,
     entityType: "tasks",
     projectId,
@@ -634,6 +686,7 @@ export async function createTask(formData: FormData) {
 
 export async function updateTaskStatus(taskId: string, status: string) {
   const ctx = await getWorkspaceContext();
+  assertPermission(ctx, "tasks.view", "You do not have permission to update tasks.");
   const supabase = await createClient();
   const allowed = [
     "backlog",
@@ -657,7 +710,7 @@ export async function updateTaskStatus(taskId: string, status: string) {
   if (error) throw new Error(error.message);
 
   if (status === "completed" && task) {
-    await runAutomations(supabase, ctx.organizationId, ctx.user.id, "task.completed", {
+    await scheduleAutomations(ctx.organizationId, ctx.user.id, "task.completed", {
       entityId: task.id,
       entityType: "tasks",
       projectId: task.project_id,
@@ -675,6 +728,7 @@ export async function updateTaskStatus(taskId: string, status: string) {
 
 export async function deleteTask(taskId: string) {
   const ctx = await getWorkspaceContext();
+  assertPermission(ctx, "tasks.edit", "You do not have permission to delete tasks.");
   const supabase = await createClient();
   const { error } = await supabase
     .from("tasks")
@@ -1194,6 +1248,9 @@ export async function deleteProjectFile(fileId: string, _storagePath?: string) {
 
 export async function toggleFileApproved(fileId: string, approved: boolean) {
   const ctx = await getWorkspaceContext();
+  if (!MANAGER_ROLES.includes(ctx.role)) {
+    throw new Error("Only workspace managers and admins can approve files.");
+  }
   const supabase = await createClient();
   const { error } = await supabase
     .from("project_files")
@@ -1502,6 +1559,9 @@ export async function updateRetainerStatus(serviceId: string, status: string) {
 // ==========================================
 export async function createAutomation(formData: FormData) {
   const ctx = await getWorkspaceContext();
+  if (!MANAGER_ROLES.includes(ctx.role)) {
+    throw new Error("Only workspace managers and admins can create automations.");
+  }
   const supabase = await createClient();
   const name = str(formData, "name");
   if (!name) throw new Error("Rule name is required.");
@@ -1521,6 +1581,9 @@ export async function createAutomation(formData: FormData) {
 
 export async function toggleAutomation(id: string, enabled: boolean) {
   const ctx = await getWorkspaceContext();
+  if (!MANAGER_ROLES.includes(ctx.role)) {
+    throw new Error("Only workspace managers and admins can update automations.");
+  }
   const supabase = await createClient();
   await supabase
     .from("automations")
@@ -1532,6 +1595,9 @@ export async function toggleAutomation(id: string, enabled: boolean) {
 
 export async function deleteAutomation(id: string) {
   const ctx = await getWorkspaceContext();
+  if (!MANAGER_ROLES.includes(ctx.role)) {
+    throw new Error("Only workspace managers and admins can delete automations.");
+  }
   const supabase = await createClient();
   await supabase.from("automations").delete().eq("id", id).eq("organization_id", ctx.organizationId);
   revalidatePath("/automations");
@@ -1584,9 +1650,7 @@ export async function deleteKnowledgeArticle(articleId: string) {
 
 export async function saveIntegrationConfig(formData: FormData) {
   const ctx = await getWorkspaceContext();
-  if (!["owner", "admin"].includes(ctx.role)) {
-    throw new Error("Only admins can configure integrations.");
-  }
+  assertPermission(ctx, "integrations.manage", "Only authorized administrators can configure integrations.");
   const supabase = await createClient();
   const provider = str(formData, "provider");
   const name = str(formData, "name");

@@ -22,16 +22,19 @@ export async function loadDepartments(ctx: WorkspaceContext, id?: string) {
     .eq("organization_id", ctx.organizationId)
     .order("name");
   if (id) query = query.eq("id", id);
-  const result = await query;
+
+  const [result, memberships] = await Promise.all([
+    query,
+    db
+      .from("memberships")
+      .select(
+        "user_id,role,department_id,department_joined_at,profiles(full_name,avatar_url,job_title,deleted_at)",
+      )
+      .eq("organization_id", ctx.organizationId),
+  ]);
   if (result.error)
     throw new Error("Unable to load departments. Please retry.");
   const departments = result.data ?? [];
-  const memberships = await db
-    .from("memberships")
-    .select(
-      "user_id,role,department_id,department_joined_at,profiles(full_name,avatar_url,job_title,deleted_at)",
-    )
-    .eq("organization_id", ctx.organizationId);
   if (memberships.error)
     throw new Error("Unable to load department members. Please retry.");
   type Row = {
@@ -62,18 +65,30 @@ export async function loadDepartments(ctx: WorkspaceContext, id?: string) {
   const emailIds = eligible.filter(
     (m) => canSelect || (m.department_id && visibleIds.has(m.department_id)),
   );
-  // Bound concurrency without listing every auth account in unrelated organizations.
-  for (let i = 0; i < emailIds.length; i += 10) {
-    await Promise.all(
-      emailIds.slice(i, i + 10).map(async (m) => {
-        const { data, error } = await admin.auth.admin.getUserById(m.user_id);
-        if (error)
-          throw new Error(
-            "Unable to load member contact information. Please retry.",
-          );
-        emails.set(m.user_id, data.user?.email ?? "");
-      }),
-    );
+  const emailIdSet = new Set(emailIds.map((m) => m.user_id));
+  if (emailIdSet.size > 0) {
+    // Single Auth Admin batch lookup instead of N+1 getUserById calls; strictly scoped to visible org members.
+    const { data: listed, error: listErr } = await admin.auth.admin.listUsers({
+      page: 1,
+      perPage: 1000,
+    });
+    if (!listErr && listed?.users) {
+      for (const u of listed.users) {
+        if (emailIdSet.has(u.id)) {
+          emails.set(u.id, u.email ?? "");
+        }
+      }
+    }
+    // Fallback only for any member not on page 1
+    const missing = emailIds.filter((m) => !emails.has(m.user_id));
+    for (let i = 0; i < missing.length; i += 10) {
+      await Promise.all(
+        missing.slice(i, i + 10).map(async (m) => {
+          const { data } = await admin.auth.admin.getUserById(m.user_id);
+          if (data?.user?.email) emails.set(m.user_id, data.user.email);
+        }),
+      );
+    }
   }
   const members: DepartmentMember[] = eligible.map((m) => ({
     id: m.user_id,

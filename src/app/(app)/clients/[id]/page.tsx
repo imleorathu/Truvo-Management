@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { requirePermission } from "@/lib/rbac";
+import { hasPermission } from "@/lib/rbac/permissions";
 import { withReadRetry } from "@/utils/reliability";
 import {
   ClientDetailsView,
@@ -81,12 +82,24 @@ export default async function ClientDetailPage({
       name: m.profiles?.full_name ?? "Team Member",
     }));
 
+  const canViewFinance =
+    hasPermission(ctx.permissions, "finance.view") ||
+    hasPermission(ctx.permissions, "invoices.view");
+
+  const sanitizedClient: ClientDetailRecord = {
+    ...(clientRes.data as ClientDetailRecord),
+    contract_value: canViewFinance
+      ? (clientRes.data as ClientDetailRecord).contract_value
+      : null,
+  };
+
   return (
     <ClientDetailsView
-      client={clientRes.data as ClientDetailRecord}
+      client={sanitizedClient}
       initialContacts={(contactsRes.data ?? []) as ClientContactRow[]}
       members={members}
-      initialTab={initialTab}
+      initialTab={initialTab === "invoices" && !canViewFinance ? "overview" : initialTab}
+      canViewInvoices={canViewFinance}
     />
   );
 }

@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { CalendarWorkspace, type UnifiedCalendarItem } from "@/components/calendar-workspace";
 import { Plug } from "lucide-react";
 
 export default async function CalendarPage() {
   const ctx = await getWorkspaceContext();
+  requirePermission(ctx, "calendar.view");
   const supabase = await createClient();
 
   const [eventsRes, tasksRes, milestonesRes, contentRes, leaveRes, campaignsRes, clientsRes, projectsRes] =

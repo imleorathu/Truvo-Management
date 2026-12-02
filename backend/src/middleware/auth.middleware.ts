@@ -75,6 +75,7 @@ export function createAuthMiddleware(env: BackendEnv) {
           AND s.revoked_at IS NULL
           AND s.expires_at > SYSTIMESTAMP
           AND u.is_active = 1
+          AND p.deleted_at IS NULL
         FETCH FIRST 1 ROWS ONLY`,
       { tokenHash }
     );
@@ -105,6 +106,29 @@ export function requireRole(minimumRole: TruvoRole) {
       throw new ForbiddenError(`Role '${minimumRole}' or higher is required`);
     }
   };
+}
+
+export async function requireInternalUser(request: FastifyRequest) {
+  if (!request.auth) {
+    throw new UnauthorizedError();
+  }
+  if (request.auth.role === "client") {
+    throw new ForbiddenError("Internal agency membership is required");
+  }
+}
+
+export function canViewFinanceRole(role: TruvoRole): boolean {
+  return role === "owner" || role === "admin" || role === "finance_manager";
+}
+
+export function isProjectLeaderRole(role: TruvoRole): boolean {
+  return (
+    role === "owner" ||
+    role === "admin" ||
+    role === "manager" ||
+    role === "project_manager" ||
+    role === "department_manager"
+  );
 }
 
 export function verifyCsrfToken(request: FastifyRequest): void {

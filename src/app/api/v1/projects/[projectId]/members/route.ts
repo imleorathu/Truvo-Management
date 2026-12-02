@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { createClient } from "@/services/supabase/server";
 import { getOptionalWorkspaceContext } from "@/services/supabase/workspace";
 import { hasPermission } from "@/lib/rbac/permissions";
@@ -97,13 +98,20 @@ export async function POST(
       }
     ).profiles;
 
-    await supabase.from("activity_logs").insert({
-      organization_id: ctx.organizationId,
-      user_id: ctx.user.id,
-      action: "project.member_added",
-      entity_type: "projects",
-      entity_id: projectId,
-      summary: `Added ${profile?.full_name ?? "team member"} to "${project.title}"`,
+    after(async () => {
+      try {
+        const bgSupabase = await createClient();
+        await bgSupabase.from("activity_logs").insert({
+          organization_id: ctx.organizationId,
+          actor_id: ctx.user.id,
+          action: "project.member_added",
+          entity_type: "projects",
+          entity_id: projectId,
+          summary: `Added ${profile?.full_name ?? "team member"} to "${project.title}"`,
+        });
+      } catch {
+        // Non-blocking audit log
+      }
     });
 
     revalidatePath(`/projects/${projectId}`);
@@ -198,13 +206,20 @@ export async function DELETE(
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    await supabase.from("activity_logs").insert({
-      organization_id: ctx.organizationId,
-      user_id: ctx.user.id,
-      action: "project.member_removed",
-      entity_type: "projects",
-      entity_id: projectId,
-      summary: `Removed a member from "${project.title}" (historical tasks preserved)`,
+    after(async () => {
+      try {
+        const bgSupabase = await createClient();
+        await bgSupabase.from("activity_logs").insert({
+          organization_id: ctx.organizationId,
+          actor_id: ctx.user.id,
+          action: "project.member_removed",
+          entity_type: "projects",
+          entity_id: projectId,
+          summary: `Removed a member from "${project.title}" (historical tasks preserved)`,
+        });
+      } catch {
+        // Non-blocking audit log
+      }
     });
 
     revalidatePath(`/projects/${projectId}`);

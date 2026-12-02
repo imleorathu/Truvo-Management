@@ -1,6 +1,6 @@
 export function DashboardSkeleton() {
   return (
-    <div className="animate-pulse space-y-5" aria-busy="true" aria-label="Loading dashboard">
+    <div className="animate-pulse space-y-5" role="status" aria-busy="true" aria-label="Loading dashboard">
       {/* Header skeleton */}
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="space-y-2">

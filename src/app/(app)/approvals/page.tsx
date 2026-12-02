@@ -1,10 +1,12 @@
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { ApprovalsWorkspace } from "@/components/approvals-workspace";
 
 export default async function ApprovalsPage() {
   const ctx = await getWorkspaceContext();
+  requirePermission(ctx, "approvals.view");
   const supabase = await createClient();
 
   const [approvalsRes, revisionsRes, projectsRes, clientsRes] = await Promise.all([

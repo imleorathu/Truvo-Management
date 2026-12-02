@@ -146,6 +146,7 @@ export function InvoicesClient({
                       <td className="px-5 py-3.5 text-muted">{inv.due_date ?? "—"}</td>
                       <td className="px-5 py-3.5">
                         <select
+                          aria-label={`Status for invoice ${inv.invoice_number}`}
                           value={inv.status}
                           onChange={(e) => updateInvoiceStatus(inv.id, e.target.value).then(() => toast.success("Invoice status updated"))}
                           className="rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-bold text-ink"

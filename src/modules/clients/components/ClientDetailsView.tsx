@@ -125,10 +125,12 @@ type LazyTabKey = Exclude<ClientTabKey, "overview">;
 
 function TabListSkeleton() {
   return (
-    <Card className="p-5 animate-pulse space-y-3" aria-busy="true" aria-label="Loading tab data">
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="h-12 w-full rounded-xl bg-surface-muted/70" />
-      ))}
+    <Card className="p-5">
+      <div className="animate-pulse space-y-3" role="status" aria-busy="true" aria-label="Loading tab data">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="h-12 w-full rounded-xl bg-surface-muted/70" />
+        ))}
+      </div>
     </Card>
   );
 }
@@ -138,12 +140,17 @@ export function ClientDetailsView({
   initialContacts,
   members,
   initialTab = "overview",
+  canViewInvoices = true,
 }: {
   client: ClientDetailRecord;
   initialContacts: ClientContactRow[];
   members: MemberOption[];
   initialTab?: ClientTabKey;
+  canViewInvoices?: boolean;
 }) {
+  const visibleTabs = canViewInvoices
+    ? TABS
+    : TABS.filter(([key]) => key !== "invoices");
   const [activeTab, setActiveTab] = useState<ClientTabKey>(initialTab);
   const [clientState, setClientState] = useState<ClientDetailRecord>(client);
   const [contacts, setContacts] = useState<ClientContactRow[]>(initialContacts);
@@ -353,7 +360,7 @@ export function ClientDetailsView({
         aria-label="Client sections"
         className="flex flex-wrap gap-1.5 rounded-2xl border border-line bg-surface p-1.5"
       >
-        {TABS.map(([key, label]) => {
+        {visibleTabs.map(([key, label]) => {
           const isActive = activeTab === key;
           const cachedCount =
             key !== "overview" && cacheRef.current[key] !== undefined

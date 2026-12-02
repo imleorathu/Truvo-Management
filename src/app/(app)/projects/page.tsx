@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getWorkspaceContext } from "@/services/supabase/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { ProjectsView, getProjectsPageData } from "@/modules/projects";
 
@@ -14,6 +15,7 @@ export default async function ProjectsPage({
 }) {
   const sp = await searchParams;
   const ctx = await getWorkspaceContext();
+  requirePermission(ctx, "projects.view");
   const data = await getProjectsPageData(ctx);
 
   return (

@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill, SubmitButton } from "@/components/ui";
 import { createAutomation, deleteAutomation, testRunAutomation, toggleAutomation } from "@/lib/actions";
@@ -8,6 +9,7 @@ import { format } from "date-fns";
 
 export default async function AutomationsPage() {
   const ctx = await getWorkspaceContext();
+  requirePermission(ctx, "automations.view");
   const supabase = await createClient();
 
   const [rulesRes, runsRes] = await Promise.all([

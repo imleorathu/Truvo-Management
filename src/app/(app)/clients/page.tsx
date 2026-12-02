@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { ClientsWorkspace } from "@/components/clients-workspace";
 import { withReadRetry } from "@/utils/reliability";
@@ -11,6 +12,7 @@ export default async function ClientsPage({
 }) {
   const sp = await searchParams;
   const ctx = await getWorkspaceContext();
+  requirePermission(ctx, "clients.view");
   const supabase = await createClient();
 
   const [clientsRes, membersRes] = await withReadRetry(

@@ -26,3 +26,5 @@ infrastructure/oracle/wallet/
 *.p12
 *.sso
 *.jks
+.vercel
+.env*

@@ -14,8 +14,8 @@
   --bg-surface: 255 255 255;
   --bg-surface-muted: 238 238 235;
   --text-primary: 8 8 8;
-  --text-secondary: 76 76 73;
-  --text-muted: 112 112 108;
+  --text-secondary: 72 72 69;
+  --text-muted: 95 95 91;
   --border-line: 222 222 218;
   --hairline: rgba(8, 8, 8, 0.08);
   --bg-tooltip: 8 8 8;
@@ -38,7 +38,7 @@
   --bg-surface-muted: 28 28 28;
   --text-primary: 244 244 242;
   --text-secondary: 168 168 164;
-  --text-muted: 128 128 124;
+  --text-muted: 146 146 142;
   --border-line: 38 38 38;
   --hairline: rgba(244, 244, 242, 0.09);
   --bg-tooltip: 244 244 242;

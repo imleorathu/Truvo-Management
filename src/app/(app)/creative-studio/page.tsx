@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { Card, EmptyState, FieldLabel, Input, ParticleButton, Select, StatusPill, SubmitButton, Textarea } from "@/components/ui";
 import { createContentItem, deleteContentItem, updateContentStatus } from "@/lib/actions";
@@ -22,6 +23,7 @@ const PLATFORMS = ["Instagram", "Facebook", "TikTok", "YouTube", "LinkedIn", "Go
 
 export default async function CreativeStudioPage() {
   const ctx = await getWorkspaceContext();
+  requirePermission(ctx, "creative.view");
   const supabase = await createClient();
 
   const [itemsRes, clientsRes, projectsRes, membersRes] = await Promise.all([

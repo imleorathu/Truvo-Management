@@ -47,12 +47,15 @@ export async function GET(
     const denied = enforceApiPermission(ctx, "clients.view");
     if (denied) return denied;
 
-    if (
-      tab === "invoices" &&
-      !hasPermission(ctx.permissions, "invoices.view") &&
-      !hasPermission(ctx.permissions, "finance.view") &&
-      !hasPermission(ctx.permissions, "clients.manage")
-    ) {
+    const canViewFinance =
+      hasPermission(ctx.permissions, "invoices.view") ||
+      hasPermission(ctx.permissions, "finance.view");
+    const canViewProjectFinancials = hasPermission(
+      ctx.permissions,
+      "projects.financials.view"
+    );
+
+    if (tab === "invoices" && !canViewFinance) {
       return NextResponse.json(
         { error: "You do not have permission to view client invoices.", requestId },
         { status: 403, headers: NO_STORE_HEADERS }
@@ -96,7 +99,11 @@ export async function GET(
         case "projects":
           return supabase
             .from("projects")
-            .select("id, title, status, priority, due_date, budget")
+            .select(
+              canViewProjectFinancials
+                ? "id, title, status, priority, due_date, budget"
+                : "id, title, status, priority, due_date"
+            )
             .eq("client_id", clientId)
             .eq("organization_id", ctx.organizationId)
             .order("created_at", { ascending: false })
@@ -105,7 +112,9 @@ export async function GET(
           return supabase
             .from("client_services")
             .select(
-              "id, name, billing_type, monthly_fee, currency, status, deliverables_summary, start_date, renewal_date, created_at"
+              canViewFinance
+                ? "id, name, billing_type, monthly_fee, currency, status, deliverables_summary, start_date, renewal_date, created_at"
+                : "id, name, billing_type, currency, status, deliverables_summary, start_date, renewal_date, created_at"
             )
             .eq("client_id", clientId)
             .eq("organization_id", ctx.organizationId)

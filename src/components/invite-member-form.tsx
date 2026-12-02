@@ -61,6 +61,7 @@ export function InviteMemberForm({
           className="rounded-xl border border-line bg-surface-muted px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand sm:col-span-2"
         />
         <select
+          aria-label="Invitee workspace role"
           value={role}
           onChange={(e) => setRole(e.target.value)}
           className="rounded-xl border border-line bg-surface-muted px-3 py-2.5 text-sm capitalize text-ink outline-none focus:border-brand"
@@ -79,6 +80,7 @@ export function InviteMemberForm({
         </button>
         {role === "client" && clients.length > 0 && (
           <select
+            aria-label="Linked client organization"
             value={clientId}
             onChange={(e) => setClientId(e.target.value)}
             required

@@ -1,10 +1,18 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requirePermission } from "@/lib/rbac";
+import type { Permission } from "@/lib/rbac/permissions";
 import { modules } from "@/lib/modules";
 import { PageHeading } from "@/components/page-heading";
 import { ModuleTable } from "@/components/module-table";
 import { CreateRecordForm } from "@/components/create-record-form";
+
+const SECTION_PERMISSIONS: Record<string, Permission> = {
+  "my-work": "tasks.view",
+  "brand-assets": "creative.view",
+  "activity-logs": "activity.view",
+};
 
 export async function ModulePage({ section }: { section: string }) {
   const config = modules[section];
@@ -12,6 +20,10 @@ export async function ModulePage({ section }: { section: string }) {
   const ctx = await getWorkspaceContext();
   if (ctx.role === "client") {
     redirect("/portal");
+  }
+  const requiredPerm = SECTION_PERMISSIONS[section];
+  if (requiredPerm) {
+    requirePermission(ctx, requiredPerm);
   }
   const supabase = await createClient();
 
