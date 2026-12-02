@@ -125,6 +125,7 @@ export const ROLE_DASHBOARD_LAYOUTS: Record<
   DashboardWidgetId[]
 > = {
   owner: [
+    "myWorkSummary",
     "attentionCenter",
     "projectHealth",
     "taskMonitoring",
@@ -136,6 +137,7 @@ export const ROLE_DASHBOARD_LAYOUTS: Record<
     "recentActivity",
   ],
   admin: [
+    "myWorkSummary",
     "attentionCenter",
     "projectHealth",
     "taskMonitoring",
@@ -147,6 +149,7 @@ export const ROLE_DASHBOARD_LAYOUTS: Record<
     "recentActivity",
   ],
   project_manager: [
+    "myWorkSummary",
     "attentionCenter",
     "projectHealth",
     "taskMonitoring",
@@ -157,6 +160,7 @@ export const ROLE_DASHBOARD_LAYOUTS: Record<
     "recentActivity",
   ],
   department_manager: [
+    "myWorkSummary",
     "attentionCenter",
     "projectHealth",
     "leaveRequests",
@@ -168,6 +172,7 @@ export const ROLE_DASHBOARD_LAYOUTS: Record<
     "recentActivity",
   ],
   account_manager: [
+    "myWorkSummary",
     "clientPortfolio",
     "projectHealth",
     "trendChart",
@@ -176,6 +181,7 @@ export const ROLE_DASHBOARD_LAYOUTS: Record<
     "recentActivity",
   ],
   finance_manager: [
+    "myWorkSummary",
     "financeSummary",
     "attentionCenter",
     "projectHealth",

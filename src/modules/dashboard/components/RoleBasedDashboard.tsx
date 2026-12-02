@@ -212,30 +212,26 @@ export function RoleBasedDashboard({
       {/* 3B. Financial Head Priority Business & Finance Summary */}
       {showFinanceFirst && <FinanceSummaryWidget finance={payload.finance} />}
 
-      {/* 3B. Primary Monitor Grid (My Work / Client Portfolio / Attention + Project Health) */}
-      {(enabledSet.has("myWorkSummary") ||
-        enabledSet.has("clientPortfolio") ||
+      {/* 3B. Personal My Works & Assigned Tasks (Visible to ALL internal roles, strictly scoped to logged-in user) */}
+      {enabledSet.has("myWorkSummary") && (
+        <section aria-label="My assigned tasks">
+          <MyWorkSummaryWidget
+            tasks={payload.myTasks ?? []}
+            projectMap={projectMap}
+            todayIso={payload.todayIso}
+          />
+        </section>
+      )}
+
+      {/* 3C. Primary Monitor Grid (Client Portfolio / Attention + Project Health) */}
+      {(enabledSet.has("clientPortfolio") ||
         enabledSet.has("attentionCenter") ||
         enabledSet.has("projectHealth")) && (
         <section
           aria-label="Primary operational overview"
           className="grid gap-4 lg:grid-cols-12"
         >
-          {enabledSet.has("myWorkSummary") ? (
-            <div
-              className={
-                enabledSet.has("projectHealth")
-                  ? "lg:col-span-7"
-                  : "lg:col-span-12"
-              }
-            >
-              <MyWorkSummaryWidget
-                tasks={payload.tasks}
-                projectMap={projectMap}
-                todayIso={payload.todayIso}
-              />
-            </div>
-          ) : enabledSet.has("clientPortfolio") ? (
+          {enabledSet.has("clientPortfolio") ? (
             <div
               className={
                 enabledSet.has("projectHealth")
@@ -264,7 +260,14 @@ export function RoleBasedDashboard({
           ) : null}
 
           {enabledSet.has("projectHealth") && (
-            <div className="lg:col-span-5">
+            <div
+              className={
+                enabledSet.has("clientPortfolio") ||
+                enabledSet.has("attentionCenter")
+                  ? "lg:col-span-5"
+                  : "lg:col-span-12"
+              }
+            >
               <ProjectHealthPanel
                 projects={metrics.projectHealth}
                 activeTab={filters.projectTab}

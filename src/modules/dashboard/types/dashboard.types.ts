@@ -50,6 +50,7 @@ export type DashboardTaskRow = {
   status: string;
   priority: string;
   assignee_id: string | null;
+  assignee_ids?: string[];
   reviewer_id: string | null;
   due_date: string | null;
   estimated_hours: number | null;
@@ -201,6 +202,7 @@ export type DashboardPayload = {
   isSample?: boolean;
   projects: DashboardProjectRow[];
   tasks: DashboardTaskRow[];
+  myTasks?: DashboardTaskRow[];
   clients: DashboardClientRow[];
   departments: DashboardDepartmentRow[];
   approvals: DashboardApprovalRow[];

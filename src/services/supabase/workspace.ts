@@ -78,10 +78,20 @@ export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => 
   }
 
   const rows = (membershipsRes.data ?? []) as unknown as MembershipRow[];
-  const primary = rows[0];
+  const isBootstrapPersonalOrg = (row: MembershipRow) => {
+    const slug = row.organizations?.slug ?? "";
+    return slug.startsWith("truvo-workspace-");
+  };
+  // Always prefer a shared organization over an auto-generated single-user bootstrap workspace
+  const sortedRows = [...rows].sort((a, b) => {
+    const aPersonal = isBootstrapPersonalOrg(a) ? 1 : 0;
+    const bPersonal = isBootstrapPersonalOrg(b) ? 1 : 0;
+    return aPersonal - bPersonal;
+  });
+  const primary = sortedRows[0];
   if (!primary?.organization_id) redirect("/login?setup=workspace");
 
-  const workspaces: WorkspaceOrg[] = rows
+  const workspaces: WorkspaceOrg[] = sortedRows
     .filter((r) => Boolean(r.organizations))
     .map((r) => ({
       id: r.organization_id,

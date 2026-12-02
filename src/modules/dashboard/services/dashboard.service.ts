@@ -82,6 +82,7 @@ export async function getDashboardData(
   const [
     projectsRes,
     tasksRes,
+    taskAssignmentsRes,
     clientsRes,
     departmentsRes,
     approvalsRes,
@@ -120,6 +121,14 @@ export async function getDashboardData(
             .eq("organization_id", ctx.organizationId)
             .order("created_at", { ascending: false })
             .limit(500),
+        ),
+        readOrganizationRows(
+          ctx,
+          supabase
+            .from("task_assignments")
+            .select("task_id, assigned_user_id")
+            .eq("organization_id", ctx.organizationId)
+            .limit(1000),
         ),
         canViewClients
           ? readOrganizationRows(
@@ -331,15 +340,37 @@ export async function getDashboardData(
     }));
 
   const rawProjects = (projectsRes.data ?? []) as DashboardProjectRow[];
-  const rawTasks = (tasksRes.data ?? []) as DashboardTaskRow[];
+  const assigneesByTask = new Map<string, Set<string>>();
+  for (const row of (taskAssignmentsRes.data ?? []) as Array<{
+    task_id: string;
+    assigned_user_id: string;
+  }>) {
+    const tid = String(row.task_id);
+    const set = assigneesByTask.get(tid) ?? new Set<string>();
+    set.add(String(row.assigned_user_id));
+    assigneesByTask.set(tid, set);
+  }
+
+  const rawTasks: DashboardTaskRow[] = (
+    (tasksRes.data ?? []) as DashboardTaskRow[]
+  ).map((t) => {
+    const set = new Set<string>(assigneesByTask.get(t.id) ?? []);
+    if (t.assignee_id) set.add(t.assignee_id);
+    return { ...t, assignee_ids: Array.from(set) };
+  });
+
+  const isAssignedToMe = (t: DashboardTaskRow) =>
+    t.assignee_id === ctx.user.id ||
+    (t.assignee_ids ?? []).includes(ctx.user.id);
+
+  // Personal assigned tasks for the authenticated user across ALL roles (including Owner & Admin)
+  const myTasks = rawTasks.filter(isAssignedToMe);
 
   // Role scoping: team_member sees their own tasks & projects they are assigned to;
   // project_manager sees managed projects or all active org projects when none are explicitly assigned as manager.
   const myProjectIds = new Set(
     rawTasks
-      .filter(
-        (t) => t.assignee_id === ctx.user.id || t.reviewer_id === ctx.user.id,
-      )
+      .filter((t) => isAssignedToMe(t) || t.reviewer_id === ctx.user.id)
       .map((t) => t.project_id),
   );
   rawProjects
@@ -351,9 +382,7 @@ export async function getDashboardData(
     : rawProjects;
 
   const scopedTasks = isMemberOnly
-    ? rawTasks.filter(
-        (t) => t.assignee_id === ctx.user.id || t.reviewer_id === ctx.user.id,
-      )
+    ? rawTasks.filter((t) => isAssignedToMe(t) || t.reviewer_id === ctx.user.id)
     : rawTasks;
 
   const scopedMembers = isMemberOnly
@@ -549,6 +578,7 @@ export async function getDashboardData(
     fetchedAt: new Date().toISOString(),
     projects: scopedProjects,
     tasks: scopedTasks,
+    myTasks,
     clients: (clientsRes.data ?? []) as DashboardClientRow[],
     departments,
     approvals: (approvalsRes.data ?? []) as DashboardApprovalRow[],
