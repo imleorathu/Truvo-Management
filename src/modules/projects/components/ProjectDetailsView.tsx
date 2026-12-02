@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Circle, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Circle, RefreshCw, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeading } from "@/components/page-heading";
 import {
@@ -59,19 +59,21 @@ export function ProjectDetailsView({
     files,
     comments,
     orgMembers,
+    canViewTeam,
     canViewFinancials,
     canManageMembers,
     canUpdateStatus,
   } = data;
   const id = project.id;
 
-  const visibleTabs = useMemo(
-    () =>
-      canViewFinancials
-        ? ([...BASE_TABS, ["financials", "Financials"] as const] as const)
-        : BASE_TABS,
-    [canViewFinancials]
-  );
+  const visibleTabs = useMemo(() => {
+    const base = canViewTeam
+      ? [...BASE_TABS]
+      : BASE_TABS.filter(([key]) => key !== "team");
+    return canViewFinancials
+      ? ([...base, ["financials", "Financials"] as const] as const)
+      : base;
+  }, [canViewTeam, canViewFinancials]);
 
   const safeInitialTab = visibleTabs.some(([k]) => k === initialTab)
     ? initialTab
@@ -82,15 +84,50 @@ export function ProjectDetailsView({
   const [projectStatus, setProjectStatus] = useState<string>(project.status);
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
 
-  // Interactive Team state
+  // Interactive Team state (synced with server props + resilient retry on error)
   const [membersList, setMembersList] = useState<ProjectMemberRecord[]>(
     data.projectMembers
   );
+  const [membersError, setMembersError] = useState<string | null>(
+    data.projectMembersError ?? null
+  );
+  const [loadingMembers, setLoadingMembers] = useState(false);
   const [memberSearch, setMemberSearch] = useState("");
   const [selectedUserId, setSelectedUserId] = useState("");
   const [selectedRole, setSelectedRole] = useState("contributor");
   const [addingMember, setAddingMember] = useState(false);
   const [removingUserId, setRemovingUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMembersList(data.projectMembers);
+    setMembersError(data.projectMembersError ?? null);
+  }, [data.projectMembers, data.projectMembersError]);
+
+  const refreshProjectMembers = useCallback(async () => {
+    if (!canViewTeam) return;
+    setLoadingMembers(true);
+    setMembersError(null);
+    try {
+      const res = await fetch(`/api/v1/projects/${id}/members`, {
+        cache: "no-store",
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        members?: ProjectMemberRecord[];
+        error?: string;
+      };
+      if (!res.ok || !Array.isArray(body.members)) {
+        setMembersError(
+          body.error ?? "Unable to load project members. Please try again."
+        );
+        return;
+      }
+      setMembersList(body.members);
+    } catch {
+      setMembersError("Unable to load project members. Please try again.");
+    } finally {
+      setLoadingMembers(false);
+    }
+  }, [canViewTeam, id]);
 
   // Discussions client state
   const [postingComment, setPostingComment] = useState(false);
@@ -101,6 +138,7 @@ export function ProjectDetailsView({
 
   function switchTab(nextTab: string) {
     if (nextTab === "financials" && !canViewFinancials) return;
+    if (nextTab === "team" && !canViewTeam) return;
     setActiveTab(nextTab);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -223,6 +261,8 @@ export function ProjectDetailsView({
     return membersList.filter(
       (m) =>
         m.full_name.toLowerCase().includes(q) ||
+        (m.email ?? "").toLowerCase().includes(q) ||
+        (m.org_role ?? "").toLowerCase().includes(q) ||
         m.project_role.toLowerCase().includes(q) ||
         (m.job_title ?? "").toLowerCase().includes(q)
     );
@@ -566,29 +606,68 @@ export function ProjectDetailsView({
         </div>
       )}
 
-      {activeTab === "team" && (
+      {activeTab === "team" && canViewTeam && (
         <div className="grid gap-6 lg:grid-cols-[1.2fr_.8fr]">
           <Card className="divide-y divide-line">
             <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
               <span className="text-[14px] font-medium text-ink">
                 Assigned project team ({membersList.length})
               </span>
-              <div className="relative w-full sm:w-56">
-                <Search
-                  size={13}
-                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"
-                />
-                <Input
-                  value={memberSearch}
-                  onChange={(e) => setMemberSearch(e.target.value)}
-                  placeholder="Filter members..."
-                  className="h-8 pl-8 text-xs"
-                />
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-56">
+                  <Search
+                    size={13}
+                    className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"
+                  />
+                  <Input
+                    value={memberSearch}
+                    onChange={(e) => setMemberSearch(e.target.value)}
+                    placeholder="Filter members..."
+                    className="h-8 pl-8 text-xs"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  disabled={loadingMembers}
+                  aria-label="Refresh project members"
+                  title="Refresh project members"
+                  onClick={() => void refreshProjectMembers()}
+                  className="h-8 w-8 shrink-0 text-muted hover:text-ink"
+                >
+                  <RefreshCw size={13} className={loadingMembers ? "animate-spin" : ""} />
+                </Button>
               </div>
             </div>
-            {filteredMembers.length === 0 ? (
+            {loadingMembers ? (
+              <div
+                role="status"
+                className="p-8 text-center text-[13px] text-muted animate-pulse"
+              >
+                Loading Project Members...
+              </div>
+            ) : membersError ? (
+              <div role="alert" className="p-8 text-center space-y-3">
+                <p className="text-[13px] text-red-600 dark:text-red-400">
+                  {membersError}
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void refreshProjectMembers()}
+                >
+                  <RefreshCw size={13} /> Retry
+                </Button>
+              </div>
+            ) : membersList.length === 0 ? (
               <div className="p-8 text-center text-[13px] text-muted">
                 No project members assigned yet.
+              </div>
+            ) : filteredMembers.length === 0 ? (
+              <div className="p-8 text-center text-[13px] text-muted">
+                No matching project members.
               </div>
             ) : (
               filteredMembers.map((pm) => (
@@ -601,15 +680,24 @@ export function ProjectDetailsView({
                       userId={pm.user_id}
                       src={pm.avatar_url}
                       name={pm.full_name}
+                      email={pm.email}
                       size="md"
                     />
                     <div className="min-w-0">
                       <div className="truncate font-medium text-ink">
                         {pm.full_name}
                       </div>
+                      {pm.email && (
+                        <div className="truncate text-[12px] text-secondary">
+                          {pm.email}
+                        </div>
+                      )}
                       <div className="text-[12px] text-muted">
-                        {pm.job_title ?? "Agency team"} · Added{" "}
-                        {formatDateInTz(pm.created_at)}
+                        <span className="capitalize">
+                          {(pm.org_role ?? pm.job_title ?? "Agency team").replaceAll("_", " ")}
+                        </span>
+                        {pm.job_title && pm.org_role ? ` · ${pm.job_title}` : ""}
+                        {" · "}Added {formatDateInTz(pm.created_at)}
                       </div>
                     </div>
                   </div>

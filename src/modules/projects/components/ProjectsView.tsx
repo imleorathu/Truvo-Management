@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   archiveProject,
   createProject,
@@ -86,9 +87,11 @@ export function ProjectsView({
     filteredProjects: filtered,
   } = useProjectFilters(projects, clients);
 
+  const router = useRouter();
   const [showCreate, setShowCreate] = useState(openNewDefault && canCreateProject);
   const [showTemplate, setShowTemplate] = useState(false);
   const [busy, setBusy] = useState(false);
+  const submittingRef = useRef(false);
   const [deleteTarget, setDeleteTarget] = useState<ProjectRecord | null>(null);
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
   const [memberSearch, setMemberSearch] = useState("");
@@ -117,7 +120,8 @@ export function ProjectsView({
 
   async function handleCreateSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || submittingRef.current) return;
+    submittingRef.current = true;
     const formData = new FormData(e.currentTarget);
     setBusy(true);
     try {
@@ -126,13 +130,15 @@ export function ProjectsView({
       setSelectedMemberIds([]);
       setMemberSearch("");
       setShowCreate(false);
+      router.refresh();
     } catch (err: unknown) {
       toast.error(
         err instanceof Error
           ? err.message
-          : "Unable to Create Project. Please Try Again."
+          : "Unable to Assign Project Members. Please Try Again."
       );
     } finally {
+      submittingRef.current = false;
       setBusy(false);
     }
   }

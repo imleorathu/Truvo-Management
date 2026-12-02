@@ -341,20 +341,39 @@ export async function createProject(formData: FormData) {
   if (!title) throw new Error("Project title is required.");
 
   const managerId = optStr(formData, "manager_id") ?? ctx.user.id;
-  const requestedMemberIds = formData
-    .getAll("member_ids")
-    .map((v) => String(v).trim())
-    .filter(Boolean);
+  const requestedMemberIds = Array.from(
+    new Set(
+      formData
+        .getAll("member_ids")
+        .map((v) => String(v).trim())
+        .filter(Boolean)
+    )
+  );
+
+  const uuidRegex =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidRegex.test(managerId)) {
+    throw new Error("Selected project manager is invalid.");
+  }
+  for (const uid of requestedMemberIds) {
+    if (!uuidRegex.test(uid)) {
+      throw new Error("One or more selected team members are invalid.");
+    }
+  }
 
   // Validate every submitted member_id belongs to the same organization (non-client)
   const candidateIds = Array.from(
     new Set([ctx.user.id, managerId, ...requestedMemberIds])
   );
-  const { data: validMembers } = await supabase
+  const { data: validMembers, error: memberLookupError } = await supabase
     .from("memberships")
     .select("user_id, role")
     .eq("organization_id", ctx.organizationId)
     .in("user_id", candidateIds);
+
+  if (memberLookupError) {
+    throw new Error("Unable to Assign Project Members. Please Try Again.");
+  }
 
   const validInternalIds = new Set(
     (validMembers ?? [])
@@ -362,6 +381,16 @@ export async function createProject(formData: FormData) {
       .map((m) => String(m.user_id))
   );
   validInternalIds.add(ctx.user.id);
+
+  // Reject any explicitly selected member who is not an authorized internal member
+  for (const uid of requestedMemberIds) {
+    if (!validInternalIds.has(uid)) {
+      throw new Error("Selected user is not an authorized internal team member.");
+    }
+  }
+  if (!validInternalIds.has(managerId)) {
+    throw new Error("Selected project manager is not an authorized internal team member.");
+  }
 
   const { data, error } = await supabase
     .from("projects")
@@ -371,7 +400,7 @@ export async function createProject(formData: FormData) {
       description: optStr(formData, "description"),
       client_id: optStr(formData, "client_id"),
       department_id: optStr(formData, "department_id"),
-      manager_id: validInternalIds.has(managerId) ? managerId : ctx.user.id,
+      manager_id: managerId,
       status: str(formData, "status") || "planning",
       priority: str(formData, "priority") || "medium",
       start_date: optStr(formData, "start_date"),
@@ -409,7 +438,7 @@ export async function createProject(formData: FormData) {
         .delete()
         .eq("id", data.id)
         .eq("organization_id", ctx.organizationId);
-      throw new Error("Unable to assign project members. Please try again.");
+      throw new Error("Unable to Assign Project Members. Please Try Again.");
     }
   }
 
@@ -446,7 +475,9 @@ export async function createProject(formData: FormData) {
     priority: str(formData, "priority") || "medium",
   });
   revalidatePath("/projects");
+  revalidatePath(`/projects/${data.id}`);
   revalidatePath("/dashboard");
+  return { id: data.id, memberCount: memberRows.length };
 }
 
 export async function updateProjectStatus(projectId: string, status: string) {

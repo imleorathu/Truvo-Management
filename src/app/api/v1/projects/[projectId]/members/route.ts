@@ -1,9 +1,72 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { z } from "zod";
 import { createClient } from "@/services/supabase/server";
+import { createAdminClient } from "@/services/supabase/admin";
 import { getOptionalWorkspaceContext } from "@/services/supabase/workspace";
 import { hasPermission } from "@/lib/rbac/permissions";
+import { getProjectTeamMembers } from "@/modules/projects/services/project.service";
+
+const uuidSchema = z.string().uuid();
+
+/**
+ * GET /api/v1/projects/[projectId]/members
+ * Returns active project team members for authorized internal workspace users.
+ */
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ projectId: string }> }
+) {
+  try {
+    const { projectId } = await context.params;
+    const ctx = await getOptionalWorkspaceContext();
+    if (!ctx) {
+      return NextResponse.json(
+        { error: "Authentication required." },
+        { status: 401 }
+      );
+    }
+    if (!uuidSchema.safeParse(projectId).success) {
+      return NextResponse.json(
+        { error: "Invalid project ID." },
+        { status: 400 }
+      );
+    }
+
+    const result = await getProjectTeamMembers(ctx, projectId);
+    if (!result.allowed) {
+      return NextResponse.json(
+        { error: "Project not found or access denied." },
+        { status: 404 }
+      );
+    }
+    if (!result.canViewTeam) {
+      return NextResponse.json(
+        { error: "You do not have permission to view internal project team members." },
+        { status: 403 }
+      );
+    }
+    if (result.error) {
+      return NextResponse.json({ error: result.error }, { status: 500 });
+    }
+
+    return NextResponse.json(
+      { members: result.members },
+      { headers: { "Cache-Control": "private, no-store, max-age=0" } }
+    );
+  } catch (err: unknown) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Unable to load project members. Please try again.",
+      },
+      { status: 500 }
+    );
+  }
+}
 
 /**
  * POST /api/v1/projects/[projectId]/members
@@ -18,6 +81,9 @@ export async function POST(
     const ctx = await getOptionalWorkspaceContext();
     if (!ctx) {
       return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    }
+    if (!uuidSchema.safeParse(projectId).success) {
+      return NextResponse.json({ error: "Invalid project ID." }, { status: 400 });
     }
     const supabase = await createClient();
 
@@ -49,8 +115,8 @@ export async function POST(
     const userId = String(body.userId ?? "").trim();
     const projectRole = String(body.projectRole ?? "contributor").trim() || "contributor";
 
-    if (!userId) {
-      return NextResponse.json({ error: "Select a team member." }, { status: 400 });
+    if (!userId || !uuidSchema.safeParse(userId).success) {
+      return NextResponse.json({ error: "Select a valid team member." }, { status: 400 });
     }
 
     // Verify user belongs to the same organization and is not an external client
@@ -98,6 +164,15 @@ export async function POST(
       }
     ).profiles;
 
+    let memberEmail: string | null = null;
+    try {
+      const admin = createAdminClient();
+      const { data: userData } = await admin.auth.admin.getUserById(userId);
+      memberEmail = userData?.user?.email ?? null;
+    } catch {
+      // Optional enrichment
+    }
+
     after(async () => {
       try {
         const bgSupabase = await createClient();
@@ -123,6 +198,8 @@ export async function POST(
         id: inserted.id,
         user_id: inserted.user_id,
         project_role: inserted.project_role,
+        org_role: orgMember.role,
+        email: memberEmail,
         full_name: profile?.full_name ?? "Team member",
         job_title: profile?.job_title ?? null,
         avatar_url: profile?.avatar_url ?? null,

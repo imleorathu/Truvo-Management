@@ -1,4 +1,5 @@
 import { createClient } from "@/services/supabase/server";
+import { createAdminClient } from "@/services/supabase/admin";
 import { hasPermission } from "@/lib/rbac/permissions";
 import {
   createRequestId,
@@ -67,6 +68,7 @@ async function loadUserProjectAccessScope(
             .select("project_id")
             .eq("organization_id", ctx.organizationId)
             .eq("user_id", ctx.user.id)
+            .eq("status", "active")
         : Promise.resolve({ data: [] }),
       needsTasks
         ? supabase
@@ -217,6 +219,157 @@ export async function getProjectsPageData(
   };
 }
 
+type ProjectMemberJoin = {
+  id: string;
+  user_id: string;
+  project_role: string;
+  status?: string | null;
+  created_at: string;
+  profiles: {
+    full_name: string | null;
+    job_title: string | null;
+    avatar_url: string | null;
+  } | null;
+};
+
+async function fetchAuthorizedMemberEmails(
+  userIds: string[]
+): Promise<Map<string, string>> {
+  const emailMap = new Map<string, string>();
+  const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
+  if (uniqueIds.length === 0) return emailMap;
+
+  try {
+    const admin = createAdminClient();
+    const idSet = new Set(uniqueIds);
+    const { data: listed, error: listErr } = await admin.auth.admin.listUsers({
+      page: 1,
+      perPage: 1000,
+    });
+    if (!listErr && listed?.users) {
+      for (const u of listed.users) {
+        if (idSet.has(u.id) && u.email) {
+          emailMap.set(u.id, u.email);
+        }
+      }
+    }
+    const missing = uniqueIds.filter((uid) => !emailMap.has(uid));
+    for (let i = 0; i < missing.length; i += 10) {
+      await Promise.all(
+        missing.slice(i, i + 10).map(async (uid) => {
+          const { data } = await admin.auth.admin.getUserById(uid);
+          if (data?.user?.email) emailMap.set(uid, data.user.email);
+        })
+      );
+    }
+  } catch {
+    // Non-fatal: emails are optional enrichment; never break Team tab rendering
+  }
+  return emailMap;
+}
+
+export async function getProjectTeamMembers(
+  ctx: WorkspaceContext,
+  projectId: string
+): Promise<{
+  allowed: boolean;
+  canViewTeam: boolean;
+  members: ProjectMemberRecord[];
+  error: string | null;
+}> {
+  const supabase = await createClient();
+  const [projectRes, scope] = await Promise.all([
+    supabase
+      .from("projects")
+      .select("id, manager_id, created_by, department_id, client_id")
+      .eq("id", projectId)
+      .eq("organization_id", ctx.organizationId)
+      .maybeSingle(),
+    loadUserProjectAccessScope(ctx),
+  ]);
+
+  if (!projectRes.data) {
+    return { allowed: false, canViewTeam: false, members: [], error: null };
+  }
+
+  const allowed = canUserAccessProject({
+    role: ctx.role,
+    userId: ctx.user.id,
+    userDepartmentId: scope.userDepartmentId,
+    project: projectRes.data,
+    memberProjectIds: scope.memberProjectIds,
+    taskProjectIds: scope.taskProjectIds,
+    clientIds: scope.clientIds,
+  });
+  if (!allowed) {
+    return { allowed: false, canViewTeam: false, members: [], error: null };
+  }
+
+  if (ctx.role === "client") {
+    return { allowed: true, canViewTeam: false, members: [], error: null };
+  }
+
+  const [membersRes, orgRolesRes] = await Promise.all([
+    supabase
+      .from("project_members")
+      .select(
+        "id, user_id, project_role, status, created_at, profiles!project_members_user_id_fkey(full_name, job_title, avatar_url)"
+      )
+      .eq("organization_id", ctx.organizationId)
+      .eq("project_id", projectId)
+      .eq("status", "active")
+      .order("created_at", { ascending: true })
+      .limit(200),
+    supabase
+      .from("memberships")
+      .select("user_id, role")
+      .eq("organization_id", ctx.organizationId)
+      .limit(200),
+  ]);
+
+  if (membersRes.error) {
+    logServerError({
+      requestId: createRequestId(),
+      endpoint: `/api/v1/projects/${projectId}/members`,
+      operation: "getProjectTeamMembers",
+      userId: ctx.user.id,
+      status: 500,
+      errorCategory: "database_query",
+      dbErrorCode: membersRes.error.code,
+      durationMs: 0,
+      message: membersRes.error.message,
+    });
+    return {
+      allowed: true,
+      canViewTeam: true,
+      members: [],
+      error: "Unable to load project members. Please try again.",
+    };
+  }
+
+  const roleByUser = new Map<string, string>(
+    (orgRolesRes.data ?? []).map((r) => [String(r.user_id), String(r.role)])
+  );
+  const rawRows = (membersRes.data ?? []) as unknown as ProjectMemberJoin[];
+  const emailMap = await fetchAuthorizedMemberEmails(
+    rawRows.map((pm) => pm.user_id)
+  );
+
+  const members: ProjectMemberRecord[] = rawRows.map((pm) => ({
+    id: pm.id,
+    user_id: pm.user_id,
+    project_role: pm.project_role,
+    org_role: roleByUser.get(pm.user_id) ?? null,
+    email: emailMap.get(pm.user_id) ?? null,
+    full_name: pm.profiles?.full_name ?? "Team member",
+    job_title: pm.profiles?.job_title ?? null,
+    avatar_url: pm.profiles?.avatar_url ?? null,
+    created_at: pm.created_at,
+  }));
+
+  return { allowed: true, canViewTeam: true, members, error: null };
+}
+
 export async function getProjectDetailData(
   ctx: WorkspaceContext,
   projectId: string
@@ -250,18 +403,20 @@ export async function getProjectDetailData(
   });
   if (!allowed) return null;
 
+  const canViewTeam = ctx.role !== "client";
   const canViewFinancials = hasPermission(
     ctx.permissions,
     "projects.financials.view"
   );
   const canManageMembers =
-    hasPermission(ctx.permissions, "projects.manage") ||
-    project.manager_id === ctx.user.id;
+    canViewTeam &&
+    (hasPermission(ctx.permissions, "projects.manage") ||
+      project.manager_id === ctx.user.id);
   const canUpdateStatus =
     hasPermission(ctx.permissions, "projects.edit") ||
     project.manager_id === ctx.user.id;
 
-  // 2. Load authorized project tabs; NEVER query financial tables unless permitted
+  // 2. Load authorized project tabs; NEVER query financial or internal team tables unless permitted
   const [
     tasksRes,
     milestonesRes,
@@ -297,19 +452,25 @@ export async function getProjectDetailData(
       .eq("entity_id", projectId)
       .order("created_at", { ascending: false })
       .limit(100),
-    supabase
-      .from("project_members")
-      .select(
-        "id, user_id, project_role, created_at, profiles(full_name, job_title, avatar_url)"
-      )
-      .eq("project_id", projectId)
-      .order("created_at", { ascending: true })
-      .limit(100),
-    supabase
-      .from("memberships")
-      .select("user_id, role, department_id, profiles(full_name, avatar_url, department_id)")
-      .eq("organization_id", ctx.organizationId)
-      .limit(200),
+    canViewTeam
+      ? supabase
+          .from("project_members")
+          .select(
+            "id, user_id, project_role, status, created_at, profiles!project_members_user_id_fkey(full_name, job_title, avatar_url)"
+          )
+          .eq("organization_id", ctx.organizationId)
+          .eq("project_id", projectId)
+          .eq("status", "active")
+          .order("created_at", { ascending: true })
+          .limit(200)
+      : Promise.resolve({ data: [], error: null }),
+    canViewTeam
+      ? supabase
+          .from("memberships")
+          .select("user_id, role, department_id, profiles(full_name, avatar_url, department_id)")
+          .eq("organization_id", ctx.organizationId)
+          .limit(200)
+      : Promise.resolve({ data: [], error: null }),
     canViewFinancials
       ? supabase
           .from("invoices")
@@ -332,17 +493,22 @@ export async function getProjectDetailData(
     created_at: string;
     profiles: { full_name: string | null } | null;
   };
-  type ProjectMemberJoin = {
-    id: string;
-    user_id: string;
-    project_role: string;
-    created_at: string;
-    profiles: {
-      full_name: string | null;
-      job_title: string | null;
-      avatar_url: string | null;
-    } | null;
-  };
+
+  let projectMembersError: string | null = null;
+  if (canViewTeam && membersRes.error) {
+    logServerError({
+      requestId: createRequestId(),
+      endpoint: `/projects/${projectId}`,
+      operation: "getProjectDetailData.project_members",
+      userId: ctx.user.id,
+      status: 500,
+      errorCategory: "database_query",
+      dbErrorCode: membersRes.error.code,
+      durationMs: 0,
+      message: membersRes.error.message,
+    });
+    projectMembersError = "Unable to load project members. Please try again.";
+  }
 
   const orgMembers: ProjectOption[] = (
     (orgMembersRes.data ?? []) as unknown as MemberJoin[]
@@ -355,13 +521,28 @@ export async function getProjectDetailData(
       avatarUrl: m.profiles?.avatar_url ?? null,
     }));
 
-  const projectMembers: ProjectMemberRecord[] = (
-    (membersRes.data ?? []) as unknown as ProjectMemberJoin[]
-  ).map((pm) => ({
+  const orgRoleMap = new Map<string, string>(
+    orgMembers.map((m) => [m.id, m.role ?? "member"])
+  );
+
+  const rawProjectMembers = canViewTeam && !membersRes.error
+    ? ((membersRes.data ?? []) as unknown as ProjectMemberJoin[])
+    : [];
+
+  const memberEmails =
+    canViewTeam && rawProjectMembers.length > 0
+      ? await fetchAuthorizedMemberEmails(
+          rawProjectMembers.map((pm) => pm.user_id)
+        )
+      : new Map<string, string>();
+
+  const projectMembers: ProjectMemberRecord[] = rawProjectMembers.map((pm) => ({
     id: pm.id,
     user_id: pm.user_id,
     project_role: pm.project_role,
-    full_name: pm.profiles?.full_name ?? "Member",
+    org_role: orgRoleMap.get(pm.user_id) ?? null,
+    email: memberEmails.get(pm.user_id) ?? null,
+    full_name: pm.profiles?.full_name ?? "Team member",
     job_title: pm.profiles?.job_title ?? null,
     avatar_url: pm.profiles?.avatar_url ?? null,
     created_at: pm.created_at,
@@ -383,7 +564,9 @@ export async function getProjectDetailData(
       author_name: c.profiles?.full_name ?? "Team member",
     })),
     projectMembers,
+    projectMembersError,
     orgMembers,
+    canViewTeam,
     canViewFinancials,
     canManageMembers,
     canUpdateStatus,

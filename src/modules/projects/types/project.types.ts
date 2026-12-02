@@ -45,6 +45,8 @@ export type ProjectMemberRecord = {
   id: string;
   user_id: string;
   project_role: string;
+  org_role?: string | null;
+  email?: string | null;
   full_name: string;
   job_title: string | null;
   avatar_url: string | null;
@@ -79,7 +81,9 @@ export type ProjectDetailData = {
     author_name: string;
   }[];
   projectMembers: ProjectMemberRecord[];
+  projectMembersError?: string | null;
   orgMembers: ProjectOption[];
+  canViewTeam: boolean;
   canViewFinancials: boolean;
   canManageMembers: boolean;
   canUpdateStatus: boolean;

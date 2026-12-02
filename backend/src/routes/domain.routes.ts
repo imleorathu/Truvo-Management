@@ -24,10 +24,17 @@ const createProjectSchema = z.object({
   description: z.string().max(10000).optional(),
   clientId: z.string().uuid().optional(),
   departmentId: z.string().uuid().optional(),
+  managerId: z.string().uuid().optional(),
+  memberIds: z.array(z.string().uuid()).max(500).default([]),
   status: z.enum(["planning", "active", "on_hold", "completed", "archived"]).default("active"),
   priority: z.enum(["low", "medium", "high", "urgent"]).default("medium"),
   budget: z.number().min(0).default(0),
   clientVisible: z.boolean().default(false),
+});
+
+const projectMemberBodySchema = z.object({
+  userId: z.string().uuid(),
+  projectRole: z.string().trim().min(1).max(64).default("contributor"),
 });
 
 const createTaskSchema = z.object({
@@ -231,31 +238,210 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
       if (!parsed.success) {
         throw new ValidationError("Invalid project payload", parsed.error.flatten());
       }
+      const organizationId = request.auth!.organizationId;
+      const actorId = request.auth!.userId;
+      const managerId = parsed.data.managerId ?? actorId;
+      const requestedIds = Array.from(new Set(parsed.data.memberIds));
+      const candidateIds = Array.from(new Set([actorId, managerId, ...requestedIds]));
+
       const id = generateId();
-      await executeStatement(
-        `INSERT INTO projects (
-           id, organization_id, client_id, department_id, lead_id, name, code,
-           description, status, priority, budget, client_visible
-         ) VALUES (
-           :id, :organizationId, :clientId, :departmentId, :leadId, :name, :code,
-           :description, :status, :priority, :budget, :clientVisible
-         )`,
-        {
-          id,
-          organizationId: request.auth!.organizationId,
-          clientId: parsed.data.clientId ?? null,
-          departmentId: parsed.data.departmentId ?? null,
-          leadId: request.auth!.userId,
-          name: parsed.data.name,
-          code: parsed.data.code ?? null,
-          description: parsed.data.description ?? null,
-          status: parsed.data.status,
-          priority: parsed.data.priority,
-          budget: parsed.data.budget,
-          clientVisible: parsed.data.clientVisible ? 1 : 0,
+      await withTransaction(async (conn) => {
+        // Validate every selected member is an active internal member of the same organization
+        const validSet = new Set<string>([actorId]);
+        for (const uid of candidateIds) {
+          if (uid === actorId) continue;
+          const check = await conn.execute<{ USER_ID: string; ROLE: string }>(
+            `SELECT user_id, role
+               FROM memberships
+              WHERE organization_id = :organizationId
+                AND user_id = :userId`,
+            { organizationId, userId: uid }
+          );
+          const row = check.rows?.[0];
+          if (!row || String(row.ROLE).toLowerCase() === "client") {
+            throw new ValidationError("Selected user is not an authorized internal team member.");
+          }
+          validSet.add(uid);
         }
+
+        await conn.execute(
+          `INSERT INTO projects (
+             id, organization_id, client_id, department_id, lead_id, name, code,
+             description, status, priority, budget, client_visible
+           ) VALUES (
+             :id, :organizationId, :clientId, :departmentId, :leadId, :name, :code,
+             :description, :status, :priority, :budget, :clientVisible
+           )`,
+          {
+            id,
+            organizationId,
+            clientId: parsed.data.clientId ?? null,
+            departmentId: parsed.data.departmentId ?? null,
+            leadId: managerId,
+            name: parsed.data.name,
+            code: parsed.data.code ?? null,
+            description: parsed.data.description ?? null,
+            status: parsed.data.status,
+            priority: parsed.data.priority,
+            budget: parsed.data.budget,
+            clientVisible: parsed.data.clientVisible ? 1 : 0,
+          }
+        );
+
+        for (const uid of validSet) {
+          const projectRole = uid === managerId || uid === actorId ? "project_manager" : "contributor";
+          await conn.execute(
+            `MERGE INTO project_members dst
+             USING (SELECT :projectId AS project_id, :userId AS user_id FROM dual) src
+                ON (dst.project_id = src.project_id AND dst.user_id = src.user_id)
+             WHEN MATCHED THEN
+               UPDATE SET dst.project_role = :projectRole, dst.status = 'active', dst.added_by = :addedBy
+             WHEN NOT MATCHED THEN
+               INSERT (id, organization_id, project_id, user_id, project_role, added_by, status)
+               VALUES (:memberRowId, :organizationId, :projectId, :userId, :projectRole, :addedBy, 'active')`,
+            {
+              memberRowId: generateId(),
+              organizationId,
+              projectId: id,
+              userId: uid,
+              projectRole,
+              addedBy: actorId,
+            }
+          );
+        }
+      });
+
+      return reply.status(201).send({
+        id,
+        ...parsed.data,
+        memberIds: candidateIds,
+      });
+    }
+  );
+
+  app.get(
+    "/api/v1/projects/:projectId/members",
+    { preHandler: [requireAuth, requireInternalUser] },
+    async (request) => {
+      const { projectId } = request.params as { projectId: string };
+      const { organizationId, userId, role } = request.auth!;
+      const isLeader = isProjectLeaderRole(role);
+
+      const projects = await queryRows<{ ID: string; LEAD_ID: string | null }>(
+        `SELECT id, lead_id
+           FROM projects
+          WHERE id = :projectId
+            AND organization_id = :organizationId`,
+        { projectId, organizationId }
       );
-      return reply.status(201).send({ id, ...parsed.data });
+      if (!projects.length) {
+        throw new NotFoundError("Project not found");
+      }
+
+      if (!isLeader && projects[0].LEAD_ID !== userId) {
+        const access = await queryRows<{ CNT: number }>(
+          `SELECT COUNT(1) AS cnt
+             FROM project_members
+            WHERE organization_id = :organizationId
+              AND project_id = :projectId
+              AND user_id = :userId
+              AND status = 'active'`,
+          { organizationId, projectId, userId }
+        );
+        if (!access.length || Number(access[0].CNT) === 0) {
+          throw new NotFoundError("Project not found");
+        }
+      }
+
+      const rows = await queryRows(
+        `SELECT pm.id, pm.user_id, pm.project_role, pm.status, pm.created_at,
+                pr.full_name, pr.job_title, pr.avatar_url,
+                u.email, m.role AS org_role
+           FROM project_members pm
+           JOIN profiles pr ON pr.id = pm.user_id
+           LEFT JOIN users u ON u.id = pm.user_id
+           LEFT JOIN memberships m
+             ON m.user_id = pm.user_id
+            AND m.organization_id = pm.organization_id
+          WHERE pm.organization_id = :organizationId
+            AND pm.project_id = :projectId
+            AND pm.status = 'active'
+          ORDER BY pm.created_at ASC`,
+        { organizationId, projectId }
+      );
+      return { members: rows };
+    }
+  );
+
+  app.post(
+    "/api/v1/projects/:projectId/members",
+    { preHandler: [requireAuth, enforceCsrf, requireRole("manager")] },
+    async (request, reply) => {
+      const { projectId } = request.params as { projectId: string };
+      const parsed = projectMemberBodySchema.safeParse(request.body);
+      if (!parsed.success) {
+        throw new ValidationError("Invalid project member payload", parsed.error.flatten());
+      }
+      const { organizationId, userId: actorId } = request.auth!;
+
+      await withTransaction(async (conn) => {
+        const proj = await conn.execute<{ ID: string }>(
+          `SELECT id FROM projects WHERE id = :projectId AND organization_id = :organizationId`,
+          { projectId, organizationId }
+        );
+        if (!proj.rows?.length) throw new NotFoundError("Project not found");
+
+        const mem = await conn.execute<{ ROLE: string }>(
+          `SELECT role FROM memberships WHERE organization_id = :organizationId AND user_id = :userId`,
+          { organizationId, userId: parsed.data.userId }
+        );
+        if (!mem.rows?.length || String(mem.rows[0].ROLE).toLowerCase() === "client") {
+          throw new ValidationError("Selected user is not an authorized internal team member.");
+        }
+
+        await conn.execute(
+          `MERGE INTO project_members dst
+           USING (SELECT :projectId AS project_id, :userId AS user_id FROM dual) src
+              ON (dst.project_id = src.project_id AND dst.user_id = src.user_id)
+           WHEN MATCHED THEN
+             UPDATE SET dst.project_role = :projectRole, dst.status = 'active', dst.added_by = :addedBy
+           WHEN NOT MATCHED THEN
+             INSERT (id, organization_id, project_id, user_id, project_role, added_by, status)
+             VALUES (:memberRowId, :organizationId, :projectId, :userId, :projectRole, :addedBy, 'active')`,
+          {
+            memberRowId: generateId(),
+            organizationId,
+            projectId,
+            userId: parsed.data.userId,
+            projectRole: parsed.data.projectRole,
+            addedBy: actorId,
+          }
+        );
+      });
+
+      return reply.status(201).send({ success: true });
+    }
+  );
+
+  app.delete(
+    "/api/v1/projects/:projectId/members",
+    { preHandler: [requireAuth, enforceCsrf, requireRole("manager")] },
+    async (request) => {
+      const { projectId } = request.params as { projectId: string };
+      const targetUserId = String((request.query as { userId?: string })?.userId ?? "").trim();
+      if (!z.string().uuid().safeParse(targetUserId).success) {
+        throw new ValidationError("Valid userId query parameter is required.");
+      }
+      const { organizationId } = request.auth!;
+
+      await executeStatement(
+        `DELETE FROM project_members
+          WHERE organization_id = :organizationId
+            AND project_id = :projectId
+            AND user_id = :targetUserId`,
+        { organizationId, projectId, targetUserId }
+      );
+      return { success: true, removedUserId: targetUserId };
     }
   );
 
