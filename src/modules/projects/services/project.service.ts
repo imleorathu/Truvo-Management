@@ -1,3 +1,4 @@
+import { readOrganizationRows } from "@/services/supabase/organization-read";
 import { createClient } from "@/services/supabase/server";
 import { createAdminClient } from "@/services/supabase/admin";
 import { hasPermission } from "@/lib/rbac/permissions";
@@ -30,9 +31,7 @@ type MemberJoin = {
 import { canUserAccessProject } from "./project-access";
 export { canUserAccessProject } from "./project-access";
 
-async function loadUserProjectAccessScope(
-  ctx: WorkspaceContext
-): Promise<{
+async function loadUserProjectAccessScope(ctx: WorkspaceContext): Promise<{
   userDepartmentId: string | null;
   memberProjectIds: Set<string>;
   taskProjectIds: Set<string>;
@@ -63,20 +62,26 @@ async function loadUserProjectAccessScope(
             .maybeSingle()
         : Promise.resolve({ data: null }),
       needsMemberships
-        ? supabase
-            .from("project_members")
-            .select("project_id")
-            .eq("organization_id", ctx.organizationId)
-            .eq("user_id", ctx.user.id)
-            .eq("status", "active")
+        ? readOrganizationRows(
+            ctx,
+            supabase
+              .from("project_members")
+              .select("project_id")
+              .eq("organization_id", ctx.organizationId)
+              .eq("user_id", ctx.user.id)
+              .eq("status", "active"),
+          )
         : Promise.resolve({ data: [] }),
       needsTasks
-        ? supabase
-            .from("tasks")
-            .select("project_id")
-            .eq("organization_id", ctx.organizationId)
-            .or(`assignee_id.eq.${ctx.user.id},reviewer_id.eq.${ctx.user.id}`)
-            .limit(300)
+        ? readOrganizationRows(
+            ctx,
+            supabase
+              .from("tasks")
+              .select("project_id")
+              .eq("organization_id", ctx.organizationId)
+              .or(`assignee_id.eq.${ctx.user.id},reviewer_id.eq.${ctx.user.id}`)
+              .limit(300),
+          )
         : Promise.resolve({ data: [] }),
       ctx.role === "client"
         ? supabase
@@ -84,12 +89,15 @@ async function loadUserProjectAccessScope(
             .select("client_id")
             .eq("user_id", ctx.user.id)
         : ctx.role === "account_manager"
-        ? supabase
-            .from("clients")
-            .select("id")
-            .eq("organization_id", ctx.organizationId)
-            .eq("account_manager_id", ctx.user.id)
-        : Promise.resolve({ data: [] }),
+          ? readOrganizationRows(
+              ctx,
+              supabase
+                .from("clients")
+                .select("id")
+                .eq("organization_id", ctx.organizationId)
+                .eq("account_manager_id", ctx.user.id),
+            )
+          : Promise.resolve({ data: [] }),
     ]);
 
   const userDepartmentId =
@@ -97,67 +105,85 @@ async function loadUserProjectAccessScope(
       ?.department_id ?? null;
 
   const memberProjectIds = new Set(
-    (myProjectMembersRes.data ?? []).map((r) => String(r.project_id))
+    (myProjectMembersRes.data ?? []).map((r) => String(r.project_id)),
   );
   const taskProjectIds = new Set(
     (myTasksRes.data ?? [])
       .filter((r) => Boolean(r.project_id))
-      .map((r) => String(r.project_id))
+      .map((r) => String(r.project_id)),
   );
   const clientIds = new Set(
     ((clientLinksRes.data ?? []) as Array<{ client_id?: string; id?: string }>)
       .map((r) => String(r.client_id ?? r.id ?? ""))
-      .filter(Boolean)
+      .filter(Boolean),
   );
 
   return { userDepartmentId, memberProjectIds, taskProjectIds, clientIds };
 }
 
 export async function getProjectsPageData(
-  ctx: WorkspaceContext
+  ctx: WorkspaceContext,
 ): Promise<ProjectsPageData> {
   const requestId = createRequestId();
   const startedAt = Date.now();
   const supabase = await createClient();
   const canViewFinancials = hasPermission(
     ctx.permissions,
-    "projects.financials.view"
+    "projects.financials.view",
   );
   const canCreateProject = hasPermission(ctx.permissions, "projects.create");
 
   const [projectsRes, clientsRes, deptsRes, membersRes, templatesRes, scope] =
     await withReadRetry(() =>
       Promise.all([
-        supabase
-          .from("projects")
-          .select("*")
-          .eq("organization_id", ctx.organizationId)
-          .order("created_at", { ascending: false })
-          .limit(200),
-        supabase
-          .from("clients")
-          .select("id, name")
-          .eq("organization_id", ctx.organizationId)
-          .order("name")
-          .limit(200),
-        supabase
-          .from("departments")
-          .select("id, name").is("archived_at", null)
-          .eq("organization_id", ctx.organizationId)
-          .order("name")
-          .limit(100),
-        supabase
-          .from("memberships")
-          .select("user_id, role, department_id, profiles(full_name, avatar_url, department_id)")
-          .eq("organization_id", ctx.organizationId)
-          .limit(200),
-        supabase
-          .from("project_templates")
-          .select("id, name, default_tasks")
-          .eq("organization_id", ctx.organizationId)
-          .limit(50),
+        readOrganizationRows(
+          ctx,
+          supabase
+            .from("projects")
+            .select("*")
+            .eq("organization_id", ctx.organizationId)
+            .order("created_at", { ascending: false })
+            .limit(200),
+        ),
+        readOrganizationRows(
+          ctx,
+          supabase
+            .from("clients")
+            .select("id, name")
+            .eq("organization_id", ctx.organizationId)
+            .order("name")
+            .limit(200),
+        ),
+        readOrganizationRows(
+          ctx,
+          supabase
+            .from("departments")
+            .select("id, name")
+            .is("archived_at", null)
+            .eq("organization_id", ctx.organizationId)
+            .order("name")
+            .limit(100),
+        ),
+        readOrganizationRows(
+          ctx,
+          supabase
+            .from("memberships")
+            .select(
+              "user_id, role, department_id, profiles(full_name, avatar_url, department_id)",
+            )
+            .eq("organization_id", ctx.organizationId)
+            .limit(200),
+        ),
+        readOrganizationRows(
+          ctx,
+          supabase
+            .from("project_templates")
+            .select("id, name, default_tasks")
+            .eq("organization_id", ctx.organizationId)
+            .limit(50),
+        ),
         loadUserProjectAccessScope(ctx),
-      ])
+      ]),
     );
 
   if (projectsRes.error) {
@@ -176,7 +202,7 @@ export async function getProjectsPageData(
   }
 
   const deptMap = new Map<string, string>(
-    (deptsRes.data ?? []).map((d) => [String(d.id), String(d.name)])
+    (deptsRes.data ?? []).map((d) => [String(d.id), String(d.name)]),
   );
 
   const members: ProjectOption[] = (
@@ -189,7 +215,7 @@ export async function getProjectsPageData(
       role: m.role,
       avatarUrl: m.profiles?.avatar_url ?? null,
       departmentName: m.department_id
-        ? deptMap.get(m.department_id) ?? null
+        ? (deptMap.get(m.department_id) ?? null)
         : null,
     }));
 
@@ -204,7 +230,7 @@ export async function getProjectsPageData(
         memberProjectIds: scope.memberProjectIds,
         taskProjectIds: scope.taskProjectIds,
         clientIds: scope.clientIds,
-      })
+      }),
     )
     .map((p) => (canViewFinancials ? p : { ...p, budget: null }));
 
@@ -233,7 +259,7 @@ type ProjectMemberJoin = {
 };
 
 async function fetchAuthorizedMemberEmails(
-  userIds: string[]
+  userIds: string[],
 ): Promise<Map<string, string>> {
   const emailMap = new Map<string, string>();
   const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
@@ -259,7 +285,7 @@ async function fetchAuthorizedMemberEmails(
         missing.slice(i, i + 10).map(async (uid) => {
           const { data } = await admin.auth.admin.getUserById(uid);
           if (data?.user?.email) emailMap.set(uid, data.user.email);
-        })
+        }),
       );
     }
   } catch {
@@ -270,7 +296,7 @@ async function fetchAuthorizedMemberEmails(
 
 export async function getProjectTeamMembers(
   ctx: WorkspaceContext,
-  projectId: string
+  projectId: string,
 ): Promise<{
   allowed: boolean;
   canViewTeam: boolean;
@@ -310,21 +336,27 @@ export async function getProjectTeamMembers(
   }
 
   const [membersRes, orgRolesRes] = await Promise.all([
-    supabase
-      .from("project_members")
-      .select(
-        "id, user_id, project_role, status, created_at, profiles!project_members_user_id_fkey(full_name, job_title, avatar_url)"
-      )
-      .eq("organization_id", ctx.organizationId)
-      .eq("project_id", projectId)
-      .eq("status", "active")
-      .order("created_at", { ascending: true })
-      .limit(200),
-    supabase
-      .from("memberships")
-      .select("user_id, role")
-      .eq("organization_id", ctx.organizationId)
-      .limit(200),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("project_members")
+        .select(
+          "id, user_id, project_role, status, created_at, profiles!project_members_user_id_fkey(full_name, job_title, avatar_url)",
+        )
+        .eq("organization_id", ctx.organizationId)
+        .eq("project_id", projectId)
+        .eq("status", "active")
+        .order("created_at", { ascending: true })
+        .limit(200),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("memberships")
+        .select("user_id, role")
+        .eq("organization_id", ctx.organizationId)
+        .limit(200),
+    ),
   ]);
 
   if (membersRes.error) {
@@ -348,11 +380,11 @@ export async function getProjectTeamMembers(
   }
 
   const roleByUser = new Map<string, string>(
-    (orgRolesRes.data ?? []).map((r) => [String(r.user_id), String(r.role)])
+    (orgRolesRes.data ?? []).map((r) => [String(r.user_id), String(r.role)]),
   );
   const rawRows = (membersRes.data ?? []) as unknown as ProjectMemberJoin[];
   const emailMap = await fetchAuthorizedMemberEmails(
-    rawRows.map((pm) => pm.user_id)
+    rawRows.map((pm) => pm.user_id),
   );
 
   const members: ProjectMemberRecord[] = rawRows.map((pm) => ({
@@ -372,7 +404,7 @@ export async function getProjectTeamMembers(
 
 export async function getProjectDetailData(
   ctx: WorkspaceContext,
-  projectId: string
+  projectId: string,
 ): Promise<ProjectDetailData | null> {
   const supabase = await createClient();
 
@@ -388,8 +420,7 @@ export async function getProjectDetailData(
   ]);
 
   const project = projectRes.data as
-    | (ProjectRecord & { clients?: { name?: string } | null })
-    | null;
+    (ProjectRecord & { clients?: { name?: string } | null }) | null;
   if (!project) return null;
 
   const allowed = canUserAccessProject({
@@ -406,7 +437,7 @@ export async function getProjectDetailData(
   const canViewTeam = ctx.role !== "client";
   const canViewFinancials = hasPermission(
     ctx.permissions,
-    "projects.financials.view"
+    "projects.financials.view",
   );
   const canManageMembers =
     canViewTeam &&
@@ -427,63 +458,71 @@ export async function getProjectDetailData(
     invoicesRes,
     expensesRes,
   ] = await Promise.all([
-    supabase
+    readOrganizationRows(ctx, supabase
       .from("tasks")
       .select("id, title, status, priority, due_date, estimated_hours")
       .eq("project_id", projectId)
       .order("created_at", { ascending: false })
-      .limit(200),
-    supabase
+      .limit(200).eq("organization_id", ctx.organizationId)),
+    readOrganizationRows(ctx, supabase
       .from("milestones")
       .select("id, title, due_date, status")
       .eq("project_id", projectId)
       .order("due_date")
-      .limit(100),
-    supabase
+      .limit(100).eq("organization_id", ctx.organizationId)),
+    readOrganizationRows(ctx, supabase
       .from("project_files")
       .select("id, file_name, mime_type")
       .eq("project_id", projectId)
       .order("created_at", { ascending: false })
-      .limit(100),
-    supabase
+      .limit(100).eq("organization_id", ctx.organizationId)),
+    readOrganizationRows(ctx, supabase
       .from("comments")
       .select("id, body, created_at, profiles(full_name)")
       .eq("entity_type", "project")
       .eq("entity_id", projectId)
       .order("created_at", { ascending: false })
-      .limit(100),
+      .limit(100).eq("organization_id", ctx.organizationId)),
     canViewTeam
-      ? supabase
-          .from("project_members")
-          .select(
-            "id, user_id, project_role, status, created_at, profiles!project_members_user_id_fkey(full_name, job_title, avatar_url)"
-          )
-          .eq("organization_id", ctx.organizationId)
-          .eq("project_id", projectId)
-          .eq("status", "active")
-          .order("created_at", { ascending: true })
-          .limit(200)
+      ? readOrganizationRows(
+          ctx,
+          supabase
+            .from("project_members")
+            .select(
+              "id, user_id, project_role, status, created_at, profiles!project_members_user_id_fkey(full_name, job_title, avatar_url)",
+            )
+            .eq("organization_id", ctx.organizationId)
+            .eq("project_id", projectId)
+            .eq("status", "active")
+            .order("created_at", { ascending: true })
+            .limit(200),
+        )
       : Promise.resolve({ data: [], error: null }),
     canViewTeam
-      ? supabase
-          .from("memberships")
-          .select("user_id, role, department_id, profiles(full_name, avatar_url, department_id)")
-          .eq("organization_id", ctx.organizationId)
-          .limit(200)
+      ? readOrganizationRows(
+          ctx,
+          supabase
+            .from("memberships")
+            .select(
+              "user_id, role, department_id, profiles(full_name, avatar_url, department_id)",
+            )
+            .eq("organization_id", ctx.organizationId)
+            .limit(200),
+        )
       : Promise.resolve({ data: [], error: null }),
     canViewFinancials
-      ? supabase
+      ? readOrganizationRows(ctx, supabase
           .from("invoices")
           .select("amount")
           .eq("project_id", projectId)
-          .limit(200)
+          .limit(200).eq("organization_id", ctx.organizationId))
       : Promise.resolve({ data: null }),
     canViewFinancials
-      ? supabase
+      ? readOrganizationRows(ctx, supabase
           .from("expenses")
           .select("amount")
           .eq("project_id", projectId)
-          .limit(200)
+          .limit(200).eq("organization_id", ctx.organizationId))
       : Promise.resolve({ data: null }),
   ]);
 
@@ -522,17 +561,18 @@ export async function getProjectDetailData(
     }));
 
   const orgRoleMap = new Map<string, string>(
-    orgMembers.map((m) => [m.id, m.role ?? "member"])
+    orgMembers.map((m) => [m.id, m.role ?? "member"]),
   );
 
-  const rawProjectMembers = canViewTeam && !membersRes.error
-    ? ((membersRes.data ?? []) as unknown as ProjectMemberJoin[])
-    : [];
+  const rawProjectMembers =
+    canViewTeam && !membersRes.error
+      ? ((membersRes.data ?? []) as unknown as ProjectMemberJoin[])
+      : [];
 
   const memberEmails =
     canViewTeam && rawProjectMembers.length > 0
       ? await fetchAuthorizedMemberEmails(
-          rawProjectMembers.map((pm) => pm.user_id)
+          rawProjectMembers.map((pm) => pm.user_id),
         )
       : new Map<string, string>();
 
@@ -557,12 +597,14 @@ export async function getProjectDetailData(
     tasks: (tasksRes.data ?? []) as ProjectDetailData["tasks"],
     milestones: (milestonesRes.data ?? []) as ProjectDetailData["milestones"],
     files: (filesRes.data ?? []) as ProjectDetailData["files"],
-    comments: ((commentsRes.data ?? []) as unknown as CommentJoin[]).map((c) => ({
-      id: c.id,
-      body: c.body,
-      created_at: c.created_at,
-      author_name: c.profiles?.full_name ?? "Team member",
-    })),
+    comments: ((commentsRes.data ?? []) as unknown as CommentJoin[]).map(
+      (c) => ({
+        id: c.id,
+        body: c.body,
+        created_at: c.created_at,
+        author_name: c.profiles?.full_name ?? "Team member",
+      }),
+    ),
     projectMembers,
     projectMembersError,
     orgMembers,
@@ -573,13 +615,13 @@ export async function getProjectDetailData(
     totalInvoiced: canViewFinancials
       ? (invoicesRes.data ?? []).reduce(
           (sum, row) => sum + Number(row.amount ?? 0),
-          0
+          0,
         )
       : null,
     totalExpenses: canViewFinancials
       ? (expensesRes.data ?? []).reduce(
           (sum, row) => sum + Number(row.amount ?? 0),
-          0
+          0,
         )
       : null,
   };

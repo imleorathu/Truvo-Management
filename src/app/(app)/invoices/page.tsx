@@ -1,3 +1,4 @@
+import { readOrganizationRows } from "@/services/supabase/organization-read";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { requirePermission } from "@/lib/rbac";
@@ -14,20 +15,48 @@ export default async function InvoicesPage({
   requirePermission(ctx, "invoices.view");
   const supabase = await createClient();
 
-  const [invoicesRes, paymentsRes, clientsRes, projectsRes] = await Promise.all([
-    supabase
-      .from("invoices")
-      .select("*, clients(name)")
-      .eq("organization_id", ctx.organizationId)
-      .order("created_at", { ascending: false }),
-    supabase.from("payments").select("invoice_id, amount").eq("organization_id", ctx.organizationId),
-    supabase.from("clients").select("id, name").eq("organization_id", ctx.organizationId).order("name"),
-    supabase.from("projects").select("id, title").eq("organization_id", ctx.organizationId).order("title"),
-  ]);
+  const [invoicesRes, paymentsRes, clientsRes, projectsRes] = await Promise.all(
+    [
+      readOrganizationRows(
+        ctx,
+        supabase
+          .from("invoices")
+          .select("*, clients(name)")
+          .eq("organization_id", ctx.organizationId)
+          .order("created_at", { ascending: false }),
+      ),
+      readOrganizationRows(
+        ctx,
+        supabase
+          .from("payments")
+          .select("invoice_id, amount")
+          .eq("organization_id", ctx.organizationId),
+      ),
+      readOrganizationRows(
+        ctx,
+        supabase
+          .from("clients")
+          .select("id, name")
+          .eq("organization_id", ctx.organizationId)
+          .order("name"),
+      ),
+      readOrganizationRows(
+        ctx,
+        supabase
+          .from("projects")
+          .select("id, title")
+          .eq("organization_id", ctx.organizationId)
+          .order("title"),
+      ),
+    ],
+  );
 
   const paidByInv = new Map<string, number>();
   for (const p of paymentsRes.data ?? []) {
-    paidByInv.set(p.invoice_id, (paidByInv.get(p.invoice_id) ?? 0) + Number(p.amount ?? 0));
+    paidByInv.set(
+      p.invoice_id,
+      (paidByInv.get(p.invoice_id) ?? 0) + Number(p.amount ?? 0),
+    );
   }
 
   const invoices = (invoicesRes.data ?? []).map((inv) => ({

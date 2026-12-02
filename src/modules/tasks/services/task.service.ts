@@ -1,3 +1,4 @@
+import { readOrganizationRows } from "@/services/supabase/organization-read";
 import { createClient } from "@/services/supabase/server";
 import type { WorkspaceContext } from "@/types";
 import type {
@@ -24,7 +25,7 @@ type CommentJoin = {
 };
 
 export async function getTasksPageData(
-  ctx: WorkspaceContext
+  ctx: WorkspaceContext,
 ): Promise<TasksPageData> {
   const supabase = await createClient();
 
@@ -37,51 +38,74 @@ export async function getTasksPageData(
     checkCommentsRes,
     commentsRes,
   ] = await Promise.all([
-    supabase
-      .from("tasks")
-      .select("*")
-      .eq("organization_id", ctx.organizationId)
-      .order("created_at", { ascending: false })
-      .limit(300),
-    supabase
-      .from("projects")
-      .select("id, title")
-      .eq("organization_id", ctx.organizationId)
-      .eq("archived", false)
-      .order("title"),
-    supabase
-      .from("memberships")
-      .select("user_id, role, profiles(full_name, avatar_url)")
-      .eq("organization_id", ctx.organizationId),
-    supabase
-      .from("task_checklists")
-      .select("id, task_id, title, completed")
-      .eq("organization_id", ctx.organizationId)
-      .order("position", { ascending: true })
-      .order("created_at", { ascending: true })
-      .limit(500),
-    supabase
-      .from("task_checklist_completions")
-      .select(
-        "id, checklist_item_id, task_id, assigned_user_id, is_completed, completed_by, completed_at"
-      )
-      .eq("organization_id", ctx.organizationId)
-      .limit(1000),
-    supabase
-      .from("task_checklist_comments")
-      .select(
-        "id, checklist_item_id, task_id, assigned_user_id, author_user_id, action_type, comment_text, created_at"
-      )
-      .eq("organization_id", ctx.organizationId)
-      .order("created_at", { ascending: false })
-      .limit(1000),
-    supabase
-      .from("comments")
-      .select("id, user_id, entity_id, body, created_at, profiles(full_name, avatar_url)")
-      .eq("organization_id", ctx.organizationId)
-      .eq("entity_type", "task")
-      .order("created_at", { ascending: false })
-      .limit(200),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("tasks")
+        .select("*")
+        .eq("organization_id", ctx.organizationId)
+        .order("created_at", { ascending: false })
+        .limit(300),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("projects")
+        .select("id, title")
+        .eq("organization_id", ctx.organizationId)
+        .eq("archived", false)
+        .order("title"),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("memberships")
+        .select("user_id, role, profiles(full_name, avatar_url)")
+        .eq("organization_id", ctx.organizationId),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("task_checklists")
+        .select("id, task_id, title, completed")
+        .eq("organization_id", ctx.organizationId)
+        .order("position", { ascending: true })
+        .order("created_at", { ascending: true })
+        .limit(500),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("task_checklist_completions")
+        .select(
+          "id, checklist_item_id, task_id, assigned_user_id, is_completed, completed_by, completed_at",
+        )
+        .eq("organization_id", ctx.organizationId)
+        .limit(1000),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("task_checklist_comments")
+        .select(
+          "id, checklist_item_id, task_id, assigned_user_id, author_user_id, action_type, comment_text, created_at",
+        )
+        .eq("organization_id", ctx.organizationId)
+        .order("created_at", { ascending: false })
+        .limit(1000),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("comments")
+        .select(
+          "id, user_id, entity_id, body, created_at, profiles(full_name, avatar_url)",
+        )
+        .eq("organization_id", ctx.organizationId)
+        .eq("entity_type", "task")
+        .order("created_at", { ascending: false })
+        .limit(200),
+    ),
   ]);
 
   const members = ((membersRes.data ?? []) as unknown as MemberJoin[])
@@ -104,7 +128,7 @@ export async function getTasksPageData(
       author_user_id: c.user_id,
       author_avatar_url: c.profiles?.avatar_url ?? null,
       author_name: c.profiles?.full_name ?? "Team member",
-    })
+    }),
   );
 
   const checklistComments: TaskChecklistCommentItem[] = (

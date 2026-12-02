@@ -1,9 +1,13 @@
+import { readOrganizationRows } from "@/services/supabase/organization-read";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
-import { CalendarWorkspace, type UnifiedCalendarItem } from "@/components/calendar-workspace";
+import {
+  CalendarWorkspace,
+  type UnifiedCalendarItem,
+} from "@/components/calendar-workspace";
 import { Plug } from "lucide-react";
 
 export default async function CalendarPage() {
@@ -11,17 +15,78 @@ export default async function CalendarPage() {
   requirePermission(ctx, "calendar.view");
   const supabase = await createClient();
 
-  const [eventsRes, tasksRes, milestonesRes, contentRes, leaveRes, campaignsRes, clientsRes, projectsRes] =
-    await Promise.all([
-      supabase.from("calendar_events").select("id, title, event_type, starts_at").eq("organization_id", ctx.organizationId),
-      supabase.from("tasks").select("id, title, due_date").eq("organization_id", ctx.organizationId).not("due_date", "is", null),
-      supabase.from("milestones").select("id, title, due_date").eq("organization_id", ctx.organizationId).not("due_date", "is", null),
-      supabase.from("content_items").select("id, title, platform, publish_date").eq("organization_id", ctx.organizationId).not("publish_date", "is", null),
-      supabase.from("leave_requests").select("id, leave_type, start_date, status").eq("organization_id", ctx.organizationId).eq("status", "approved"),
-      supabase.from("campaigns").select("id, name, start_date").eq("organization_id", ctx.organizationId).not("start_date", "is", null),
-      supabase.from("clients").select("id, name").eq("organization_id", ctx.organizationId),
-      supabase.from("projects").select("id, title").eq("organization_id", ctx.organizationId),
-    ]);
+  const [
+    eventsRes,
+    tasksRes,
+    milestonesRes,
+    contentRes,
+    leaveRes,
+    campaignsRes,
+    clientsRes,
+    projectsRes,
+  ] = await Promise.all([
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("calendar_events")
+        .select("id, title, event_type, starts_at")
+        .eq("organization_id", ctx.organizationId),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("tasks")
+        .select("id, title, due_date")
+        .eq("organization_id", ctx.organizationId)
+        .not("due_date", "is", null),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("milestones")
+        .select("id, title, due_date")
+        .eq("organization_id", ctx.organizationId)
+        .not("due_date", "is", null),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("content_items")
+        .select("id, title, platform, publish_date")
+        .eq("organization_id", ctx.organizationId)
+        .not("publish_date", "is", null),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("leave_requests")
+        .select("id, leave_type, start_date, status")
+        .eq("organization_id", ctx.organizationId)
+        .eq("status", "approved"),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("campaigns")
+        .select("id, name, start_date")
+        .eq("organization_id", ctx.organizationId)
+        .not("start_date", "is", null),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("clients")
+        .select("id, name")
+        .eq("organization_id", ctx.organizationId),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("projects")
+        .select("id, title")
+        .eq("organization_id", ctx.organizationId),
+    ),
+  ]);
 
   const items: UnifiedCalendarItem[] = [
     ...(eventsRes.data ?? []).map((e) => ({

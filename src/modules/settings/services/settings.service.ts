@@ -1,3 +1,4 @@
+import { readOrganizationRows } from "@/services/supabase/organization-read";
 import { createClient } from "@/services/supabase/server";
 import type { WorkspaceContext } from "@/types";
 import type {
@@ -14,40 +15,57 @@ type MemberJoin = {
 };
 
 export async function getSettingsPageData(
-  ctx: WorkspaceContext
+  ctx: WorkspaceContext,
 ): Promise<SettingsPageData> {
   const supabase = await createClient();
 
-  const [membersRes, integrationsRes, deptsRes, projectsRes, clientsRes] = await Promise.all([
-    supabase
-      .from("memberships")
-      .select("id, user_id, role, profiles(full_name, job_title)")
-      .eq("organization_id", ctx.organizationId)
-      .order("created_at"),
-    supabase
-      .from("integrations")
-      .select("id, provider, status, updated_at")
-      .eq("organization_id", ctx.organizationId)
-      .order("provider"),
-    supabase
-      .from("departments")
-      .select("id, name").is("archived_at", null)
-      .eq("organization_id", ctx.organizationId)
-      .order("name")
-      .limit(50),
-    supabase
-      .from("projects")
-      .select("id, name")
-      .eq("organization_id", ctx.organizationId)
-      .order("name")
-      .limit(100),
-    supabase
-      .from("clients")
-      .select("id, name")
-      .eq("organization_id", ctx.organizationId)
-      .order("name")
-      .limit(100),
-  ]);
+  const [membersRes, integrationsRes, deptsRes, projectsRes, clientsRes] =
+    await Promise.all([
+      readOrganizationRows(
+        ctx,
+        supabase
+          .from("memberships")
+          .select("id, user_id, role, profiles(full_name, job_title)")
+          .eq("organization_id", ctx.organizationId)
+          .order("created_at"),
+      ),
+      readOrganizationRows(
+        ctx,
+        supabase
+          .from("integrations")
+          .select("id, provider, status, updated_at")
+          .eq("organization_id", ctx.organizationId)
+          .order("provider"),
+      ),
+      readOrganizationRows(
+        ctx,
+        supabase
+          .from("departments")
+          .select("id, name")
+          .is("archived_at", null)
+          .eq("organization_id", ctx.organizationId)
+          .order("name")
+          .limit(50),
+      ),
+      readOrganizationRows(
+        ctx,
+        supabase
+          .from("projects")
+          .select("id, name")
+          .eq("organization_id", ctx.organizationId)
+          .order("name")
+          .limit(100),
+      ),
+      readOrganizationRows(
+        ctx,
+        supabase
+          .from("clients")
+          .select("id, name")
+          .eq("organization_id", ctx.organizationId)
+          .order("name")
+          .limit(100),
+      ),
+    ]);
 
   const members: SettingsMemberRow[] = (
     (membersRes.data ?? []) as unknown as MemberJoin[]

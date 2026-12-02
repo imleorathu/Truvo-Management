@@ -1,3 +1,5 @@
+import { hasOrganizationWideOwnerAccess } from "@/lib/rbac/organization-visibility";
+import { readOrganizationRows } from "@/services/supabase/organization-read";
 import { subDays, format } from "date-fns";
 import { createClient } from "@/services/supabase/server";
 import { hasPermission } from "@/lib/rbac/permissions";
@@ -49,14 +51,16 @@ export function resolveRoleTier(role: string): DashboardRoleTier {
   if (["owner", "admin", "finance_manager"].includes(role)) {
     return "owner_admin";
   }
-  if (["project_manager", "department_manager", "account_manager"].includes(role)) {
+  if (
+    ["project_manager", "department_manager", "account_manager"].includes(role)
+  ) {
     return "project_manager";
   }
   return "team_member";
 }
 
 export async function getDashboardData(
-  ctx: WorkspaceContext
+  ctx: WorkspaceContext,
 ): Promise<DashboardPayload> {
   const supabase = await createClient();
   const todayIso = getLocalWorkDate();
@@ -94,60 +98,81 @@ export async function getDashboardData(
   ] = await withReadRetry(
     async () =>
       Promise.all([
-        supabase
-          .from("projects")
-          .select(
-            "id, title, status, priority, client_id, manager_id, department_id, start_date, due_date, created_at"
-          )
-          .eq("organization_id", ctx.organizationId)
-          .eq("archived", false)
-          .order("created_at", { ascending: false })
-          .limit(200),
-        supabase
-          .from("tasks")
-          .select(
-            "id, project_id, title, status, priority, assignee_id, reviewer_id, due_date, estimated_hours, created_at, updated_at"
-          )
-          .eq("organization_id", ctx.organizationId)
-          .order("created_at", { ascending: false })
-          .limit(500),
+        readOrganizationRows(
+          ctx,
+          supabase
+            .from("projects")
+            .select(
+              "id, title, status, priority, client_id, manager_id, department_id, start_date, due_date, created_at",
+            )
+            .eq("organization_id", ctx.organizationId)
+            .eq("archived", false)
+            .order("created_at", { ascending: false })
+            .limit(200),
+        ),
+        readOrganizationRows(
+          ctx,
+          supabase
+            .from("tasks")
+            .select(
+              "id, project_id, title, status, priority, assignee_id, reviewer_id, due_date, estimated_hours, created_at, updated_at",
+            )
+            .eq("organization_id", ctx.organizationId)
+            .order("created_at", { ascending: false })
+            .limit(500),
+        ),
         canViewClients
-          ? supabase
-              .from("clients")
-              .select("id, name, status")
-              .eq("organization_id", ctx.organizationId)
-              .limit(200)
+          ? readOrganizationRows(
+              ctx,
+              supabase
+                .from("clients")
+                .select("id, name, status")
+                .eq("organization_id", ctx.organizationId)
+                .limit(200),
+            )
           : emptyList,
-        supabase
-          .from("departments")
-          .select("id, name")
-          .eq("organization_id", ctx.organizationId)
-          .limit(100),
+        readOrganizationRows(
+          ctx,
+          supabase
+            .from("departments")
+            .select("id, name")
+            .eq("organization_id", ctx.organizationId)
+            .limit(100),
+        ),
         canViewApprovals
-          ? supabase
-              .from("creative_approvals")
-              .select("id, title, project_id, status, created_at")
-              .eq("organization_id", ctx.organizationId)
-              .order("created_at", { ascending: false })
-              .limit(100)
+          ? readOrganizationRows(
+              ctx,
+              supabase
+                .from("creative_approvals")
+                .select("id, title, project_id, status, created_at")
+                .eq("organization_id", ctx.organizationId)
+                .order("created_at", { ascending: false })
+                .limit(100),
+            )
           : emptyList,
-        supabase
-          .from("memberships")
-          .select(
-            "user_id, role, department_id, profiles(full_name, avatar_url, department_id, weekly_capacity_hours, availability_status)"
-          )
-          .eq("organization_id", ctx.organizationId),
+        readOrganizationRows(
+          ctx,
+          supabase
+            .from("memberships")
+            .select(
+              "user_id, role, department_id, profiles(full_name, avatar_url, department_id, weekly_capacity_hours, availability_status)",
+            )
+            .eq("organization_id", ctx.organizationId),
+        ),
         (() => {
           const q = supabase
             .from("attendance_records")
             .select(
-              "id, user_id, work_date, clock_in_at, clock_out_at, worked_minutes, status, is_late, approval_status"
+              "id, user_id, work_date, clock_in_at, clock_out_at, worked_minutes, status, is_late, approval_status",
             )
             .eq("organization_id", ctx.organizationId)
             .gte("work_date", lookbackStartIso)
             .order("work_date", { ascending: false })
             .limit(800);
-          return isMemberOnly ? q.eq("user_id", ctx.user.id) : q;
+          return readOrganizationRows(
+            ctx,
+            isMemberOnly ? q.eq("user_id", ctx.user.id) : q,
+          );
         })(),
         (() => {
           const q = supabase
@@ -157,69 +182,125 @@ export async function getDashboardData(
             .eq("status", "approved")
             .gte("end_date", lookbackStartIso)
             .limit(200);
-          return isMemberOnly ? q.eq("user_id", ctx.user.id) : q;
+          return readOrganizationRows(
+            ctx,
+            isMemberOnly ? q.eq("user_id", ctx.user.id) : q,
+          );
         })(),
         (() => {
           const q = supabase
             .from("time_entries")
             .select(
-              "id, user_id, project_id, task_id, description, duration_minutes, billable, work_date, approval_status"
+              "id, user_id, project_id, task_id, description, duration_minutes, billable, work_date, approval_status",
             )
             .eq("organization_id", ctx.organizationId)
             .gte("work_date", lookbackStartIso)
             .order("work_date", { ascending: false })
             .limit(800);
-          return isMemberOnly ? q.eq("user_id", ctx.user.id) : q;
+          return readOrganizationRows(
+            ctx,
+            isMemberOnly ? q.eq("user_id", ctx.user.id) : q,
+          );
         })(),
         !isMemberOnly
-          ? supabase
-              .from("milestones")
-              .select("id, project_id, title, due_date, status")
-              .eq("organization_id", ctx.organizationId)
-              .limit(300)
+          ? readOrganizationRows(
+              ctx,
+              supabase
+                .from("milestones")
+                .select("id, project_id, title, due_date, status")
+                .eq("organization_id", ctx.organizationId)
+                .limit(300),
+            )
           : emptyList,
         canViewActivity
-          ? supabase
-              .from("activity_logs")
-              .select(
-                "id, actor_id, action, entity_type, entity_id, summary, created_at, profiles(full_name, avatar_url)"
-              )
-              .eq("organization_id", ctx.organizationId)
-              .order("created_at", { ascending: false })
-              .limit(25)
+          ? readOrganizationRows(
+              ctx,
+              supabase
+                .from("activity_logs")
+                .select(
+                  "id, actor_id, action, entity_type, entity_id, summary, created_at, profiles(full_name, avatar_url)",
+                )
+                .eq("organization_id", ctx.organizationId)
+                .order("created_at", { ascending: false })
+                .limit(25),
+            )
           : emptyList,
         canViewFinance
-          ? supabase
-              .from("invoices")
-              .select("id, invoice_number, amount, currency, status, due_date, issued_at, created_at, clients(name)")
-              .eq("organization_id", ctx.organizationId)
-              .order("created_at", { ascending: false })
-              .limit(200)
+          ? readOrganizationRows(
+              ctx,
+              supabase
+                .from("invoices")
+                .select(
+                  "id, invoice_number, amount, currency, status, due_date, issued_at, created_at, clients(name)",
+                )
+                .eq("organization_id", ctx.organizationId)
+                .order("created_at", { ascending: false })
+                .limit(200),
+            )
           : emptyList,
         canViewFinance
-          ? supabase
-              .from("payments")
-              .select("amount, paid_at, created_at")
-              .eq("organization_id", ctx.organizationId)
-              .limit(300)
+          ? readOrganizationRows(
+              ctx,
+              supabase
+                .from("payments")
+                .select("amount, paid_at, created_at")
+                .eq("organization_id", ctx.organizationId)
+                .limit(300),
+            )
           : emptyList,
         canViewFinance
-          ? supabase
-              .from("expenses")
-              .select("amount, incurred_on, created_at")
-              .eq("organization_id", ctx.organizationId)
-              .limit(300)
+          ? readOrganizationRows(
+              ctx,
+              supabase
+                .from("expenses")
+                .select("amount, incurred_on, created_at")
+                .eq("organization_id", ctx.organizationId)
+                .limit(300),
+            )
           : emptyList,
         canViewFinance
-          ? supabase
-              .from("client_services")
-              .select("monthly_fee, additional_charges, status")
-              .eq("organization_id", ctx.organizationId)
-              .limit(100)
+          ? readOrganizationRows(
+              ctx,
+              supabase
+                .from("client_services")
+                .select("monthly_fee, additional_charges, status")
+                .eq("organization_id", ctx.organizationId)
+                .limit(100),
+            )
           : emptyList,
       ]),
-    { maxAttempts: 2 }
+    { maxAttempts: 2 },
   );
+
+  let organizationSummary: DashboardPayload["organizationSummary"];
+  if (hasOrganizationWideOwnerAccess(ctx)) {
+    const [allProjects, completedProjects] = await Promise.all([
+      supabase
+        .from("projects")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", ctx.organizationId),
+      supabase
+        .from("projects")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", ctx.organizationId)
+        .eq("status", "completed"),
+    ]);
+    if (allProjects.error || completedProjects.error)
+      throw new Error("Unable to load organization totals.");
+    organizationSummary = {
+      totalUsers: (membersRes.data ?? []).length,
+      totalProjects: allProjects.count ?? 0,
+      completedProjects: completedProjects.count ?? 0,
+      totalClients: (clientsRes.data ?? []).length,
+      totalTasks: (tasksRes.data ?? []).length,
+      pendingTasks: (tasksRes.data ?? []).filter(
+        (t) =>
+          !["completed", "done", "cancelled"].includes(
+            String((t as { status: string }).status),
+          ),
+      ).length,
+    };
+  }
 
   const departments = (departmentsRes.data ?? []) as DashboardDepartmentRow[];
   const deptMap = Object.fromEntries(departments.map((d) => [d.id, d.name]));
@@ -227,7 +308,12 @@ export async function getDashboardData(
   const allMembers: DashboardMemberRow[] = (
     (membersRes.data ?? []) as unknown as MemberJoin[]
   )
-    .filter((m) => m.role !== "client" && (ctx.role !== "department_manager" || Boolean(m.department_id && deptMap[m.department_id])))
+    .filter(
+      (m) =>
+        m.role !== "client" &&
+        (ctx.role !== "department_manager" ||
+          Boolean(m.department_id && deptMap[m.department_id])),
+    )
     .map((m) => ({
       user_id: m.user_id,
       role: m.role,
@@ -235,7 +321,7 @@ export async function getDashboardData(
       avatar_url: m.profiles?.avatar_url ?? null,
       department_id: m.department_id ?? null,
       department_name: m.department_id
-        ? deptMap[m.department_id] ?? null
+        ? (deptMap[m.department_id] ?? null)
         : null,
       weekly_capacity_hours:
         m.profiles?.weekly_capacity_hours != null
@@ -251,8 +337,10 @@ export async function getDashboardData(
   // project_manager sees managed projects or all active org projects when none are explicitly assigned as manager.
   const myProjectIds = new Set(
     rawTasks
-      .filter((t) => t.assignee_id === ctx.user.id || t.reviewer_id === ctx.user.id)
-      .map((t) => t.project_id)
+      .filter(
+        (t) => t.assignee_id === ctx.user.id || t.reviewer_id === ctx.user.id,
+      )
+      .map((t) => t.project_id),
   );
   rawProjects
     .filter((p) => p.manager_id === ctx.user.id)
@@ -264,7 +352,7 @@ export async function getDashboardData(
 
   const scopedTasks = isMemberOnly
     ? rawTasks.filter(
-        (t) => t.assignee_id === ctx.user.id || t.reviewer_id === ctx.user.id
+        (t) => t.assignee_id === ctx.user.id || t.reviewer_id === ctx.user.id,
       )
     : rawTasks;
 
@@ -273,11 +361,11 @@ export async function getDashboardData(
     : allMembers;
 
   const memberNameMap = Object.fromEntries(
-    allMembers.map((m) => [m.user_id, m.full_name])
+    allMembers.map((m) => [m.user_id, m.full_name]),
   );
 
   const memberAvatarMap = Object.fromEntries(
-    allMembers.map((m) => [m.user_id, m.avatar_url ?? null])
+    allMembers.map((m) => [m.user_id, m.avatar_url ?? null]),
   );
 
   const activities: DashboardActivityRow[] = (
@@ -314,8 +402,16 @@ export async function getDashboardData(
       created_at?: string | null;
       clients: { name?: string } | null;
     };
-    type PayRow = { amount: number | null; paid_at?: string | null; created_at?: string | null };
-    type ExpRow = { amount: number | null; incurred_on?: string | null; created_at?: string | null };
+    type PayRow = {
+      amount: number | null;
+      paid_at?: string | null;
+      created_at?: string | null;
+    };
+    type ExpRow = {
+      amount: number | null;
+      incurred_on?: string | null;
+      created_at?: string | null;
+    };
     type RetRow = {
       monthly_fee: number | null;
       additional_charges: number | null;
@@ -325,36 +421,62 @@ export async function getDashboardData(
     const payments = (payRes.data ?? []) as unknown as PayRow[];
     const expenses = (expRes.data ?? []) as unknown as ExpRow[];
     const totalBilled = invoices.reduce((s, i) => s + Number(i.amount ?? 0), 0);
-    const totalCollected = payments.reduce((s, p) => s + Number(p.amount ?? 0), 0);
+    const totalCollected = payments.reduce(
+      (s, p) => s + Number(p.amount ?? 0),
+      0,
+    );
     const paidInvoiceCount = invoices.filter((i) => i.status === "paid").length;
     const pendingInvoiceCount = invoices.filter(
-      (i) => i.status !== "paid" && i.status !== "cancelled" && i.status !== "void"
+      (i) =>
+        i.status !== "paid" && i.status !== "cancelled" && i.status !== "void",
     ).length;
-    const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount ?? 0), 0);
+    const totalExpenses = expenses.reduce(
+      (s, e) => s + Number(e.amount ?? 0),
+      0,
+    );
     const activeRetainers = ((retRes.data ?? []) as unknown as RetRow[]).filter(
-      (r) => r.status === "active"
+      (r) => r.status === "active",
     );
     const activeRetainerMrr = activeRetainers.reduce(
-      (s, r) => s + Number(r.monthly_fee ?? 0) + Number(r.additional_charges ?? 0),
-      0
+      (s, r) =>
+        s + Number(r.monthly_fee ?? 0) + Number(r.additional_charges ?? 0),
+      0,
     );
 
     // Aggregate real revenue vs expenses by YYYY-MM month
-    const monthBuckets = new Map<string, { revenue: number; expenses: number }>();
-    const addToMonth = (iso: string | null | undefined, field: "revenue" | "expenses", amt: number) => {
+    const monthBuckets = new Map<
+      string,
+      { revenue: number; expenses: number }
+    >();
+    const addToMonth = (
+      iso: string | null | undefined,
+      field: "revenue" | "expenses",
+      amt: number,
+    ) => {
       const key = (iso ?? "").slice(0, 7);
       if (!/^\d{4}-\d{2}$/.test(key)) return;
       const cur = monthBuckets.get(key) ?? { revenue: 0, expenses: 0 };
       cur[field] += amt;
       monthBuckets.set(key, cur);
     };
-    for (const p of payments) addToMonth(p.paid_at ?? p.created_at, "revenue", Number(p.amount ?? 0));
+    for (const p of payments)
+      addToMonth(p.paid_at ?? p.created_at, "revenue", Number(p.amount ?? 0));
     if (payments.length === 0) {
       for (const inv of invoices) {
-        if (inv.status === "paid") addToMonth(inv.issued_at ?? inv.created_at, "revenue", Number(inv.amount ?? 0));
+        if (inv.status === "paid")
+          addToMonth(
+            inv.issued_at ?? inv.created_at,
+            "revenue",
+            Number(inv.amount ?? 0),
+          );
       }
     }
-    for (const e of expenses) addToMonth(e.incurred_on ?? e.created_at, "expenses", Number(e.amount ?? 0));
+    for (const e of expenses)
+      addToMonth(
+        e.incurred_on ?? e.created_at,
+        "expenses",
+        Number(e.amount ?? 0),
+      );
     const financeSeries = Array.from(monthBuckets.entries())
       .sort(([a], [b]) => a.localeCompare(b))
       .slice(-12)
@@ -378,12 +500,16 @@ export async function getDashboardData(
       cur.amount += Number(inv.amount ?? 0);
       statusMap.set(st, cur);
     }
-    const invoiceStatusBreakdown = Array.from(statusMap.entries()).map(([status, v]) => ({
-      status,
-      label: status.replaceAll("_", " ").replace(/^\w/, (c) => c.toUpperCase()),
-      count: v.count,
-      amount: Math.round(v.amount),
-    }));
+    const invoiceStatusBreakdown = Array.from(statusMap.entries()).map(
+      ([status, v]) => ({
+        status,
+        label: status
+          .replaceAll("_", " ")
+          .replace(/^\w/, (c) => c.toUpperCase()),
+        count: v.count,
+        amount: Math.round(v.amount),
+      }),
+    );
 
     finance = {
       totalBilled,
@@ -412,6 +538,7 @@ export async function getDashboardData(
 
   return {
     organizationName: ctx.organizationName,
+    organizationSummary,
     userId: ctx.user.id,
     userFullName: ctx.user.fullName,
     role: ctx.role,

@@ -1,3 +1,5 @@
+import { readOrganizationRows } from "@/services/supabase/organization-read";
+import { hasOrganizationWideOwnerAccess } from "@/lib/rbac/organization-visibility";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
@@ -34,11 +36,11 @@ export async function ModulePage({ section }: { section: string }) {
     .order("created_at", { ascending: false })
     .limit(100);
 
-  if (config.filterByUser) {
+  if (config.filterByUser && !hasOrganizationWideOwnerAccess(ctx)) {
     query = query.eq("assignee_id", ctx.user.id);
   }
 
-  const { data, error } = await query;
+  const { data, error } = await readOrganizationRows(ctx, query);
   const rows = (data ?? []) as Record<string, unknown>[];
 
   return (
@@ -49,10 +51,15 @@ export async function ModulePage({ section }: { section: string }) {
       )}
       {error ? (
         <div className="rounded-xl border border-brand/40 bg-brand/10 p-4 text-sm text-ink">
-          Unable to load records right now. Please refresh or contact your workspace administrator.
+          Unable to load records right now. Please refresh or contact your
+          workspace administrator.
         </div>
       ) : (
-        <ModuleTable columns={config.columns} rows={rows} empty={config.empty} />
+        <ModuleTable
+          columns={config.columns}
+          rows={rows}
+          empty={config.empty}
+        />
       )}
     </div>
   );

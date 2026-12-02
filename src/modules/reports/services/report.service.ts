@@ -1,3 +1,4 @@
+import { readOrganizationRows } from "@/services/supabase/organization-read";
 import { createClient } from "@/services/supabase/server";
 import type { WorkspaceContext } from "@/types";
 import type { ReportsPayload } from "../types/report.types";
@@ -27,7 +28,7 @@ type TimeEntryJoin = {
 };
 
 export async function getReportsPageData(
-  ctx: WorkspaceContext
+  ctx: WorkspaceContext,
 ): Promise<ReportsPayload> {
   const supabase = await createClient();
 
@@ -42,46 +43,77 @@ export async function getReportsPageData(
     attendanceRes,
     workLogsRes,
   ] = await Promise.all([
-    supabase
-      .from("projects")
-      .select("id, title, status, budget, due_date")
-      .eq("organization_id", ctx.organizationId),
-    supabase
-      .from("clients")
-      .select("id, name, status, contract_value")
-      .eq("organization_id", ctx.organizationId),
-    supabase
-      .from("campaigns")
-      .select("id, name, status, budget, progress")
-      .eq("organization_id", ctx.organizationId),
-    supabase
-      .from("invoices")
-      .select("id, invoice_number, amount, status")
-      .eq("organization_id", ctx.organizationId),
-    supabase
-      .from("expenses")
-      .select("id, category, amount")
-      .eq("organization_id", ctx.organizationId),
-    supabase
-      .from("tasks")
-      .select("id, status, due_date, assignee_id")
-      .eq("organization_id", ctx.organizationId),
-    supabase
-      .from("memberships")
-      .select("user_id, role, profiles(full_name)")
-      .eq("organization_id", ctx.organizationId),
-    supabase
-      .from("attendance_records")
-      .select("id, work_date, status, worked_minutes, is_late, profiles!attendance_records_user_id_fkey(full_name)")
-      .eq("organization_id", ctx.organizationId)
-      .order("work_date", { ascending: false })
-      .limit(150),
-    supabase
-      .from("time_entries")
-      .select("id, work_date, description, duration_minutes, billable, profiles(full_name)")
-      .eq("organization_id", ctx.organizationId)
-      .order("work_date", { ascending: false })
-      .limit(150),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("projects")
+        .select("id, title, status, budget, due_date")
+        .eq("organization_id", ctx.organizationId),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("clients")
+        .select("id, name, status, contract_value")
+        .eq("organization_id", ctx.organizationId),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("campaigns")
+        .select("id, name, status, budget, progress")
+        .eq("organization_id", ctx.organizationId),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("invoices")
+        .select("id, invoice_number, amount, status")
+        .eq("organization_id", ctx.organizationId),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("expenses")
+        .select("id, category, amount")
+        .eq("organization_id", ctx.organizationId),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("tasks")
+        .select("id, status, due_date, assignee_id")
+        .eq("organization_id", ctx.organizationId),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("memberships")
+        .select("user_id, role, profiles(full_name)")
+        .eq("organization_id", ctx.organizationId),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("attendance_records")
+        .select(
+          "id, work_date, status, worked_minutes, is_late, profiles!attendance_records_user_id_fkey(full_name)",
+        )
+        .eq("organization_id", ctx.organizationId)
+        .order("work_date", { ascending: false })
+        .limit(150),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("time_entries")
+        .select(
+          "id, work_date, description, duration_minutes, billable, profiles(full_name)",
+        )
+        .eq("organization_id", ctx.organizationId)
+        .order("work_date", { ascending: false })
+        .limit(150),
+    ),
   ]);
 
   return {
@@ -123,16 +155,16 @@ export async function getReportsPageData(
         id: m.user_id,
         name: m.profiles?.full_name ?? "Team member",
       })),
-    attendance: (
-      (attendanceRes.data ?? []) as unknown as AttendanceJoin[]
-    ).map((a) => ({
-      id: a.id,
-      work_date: a.work_date,
-      user_name: a.profiles?.full_name ?? "Team member",
-      status: a.status,
-      worked_minutes: Number(a.worked_minutes ?? 0),
-      is_late: Boolean(a.is_late),
-    })),
+    attendance: ((attendanceRes.data ?? []) as unknown as AttendanceJoin[]).map(
+      (a) => ({
+        id: a.id,
+        work_date: a.work_date,
+        user_name: a.profiles?.full_name ?? "Team member",
+        status: a.status,
+        worked_minutes: Number(a.worked_minutes ?? 0),
+        is_late: Boolean(a.is_late),
+      }),
+    ),
     workLogs: ((workLogsRes.data ?? []) as unknown as TimeEntryJoin[]).map(
       (w) => ({
         id: w.id,
@@ -141,7 +173,7 @@ export async function getReportsPageData(
         description: w.description,
         duration_minutes: Number(w.duration_minutes ?? 0),
         billable: Boolean(w.billable),
-      })
+      }),
     ),
   };
 }

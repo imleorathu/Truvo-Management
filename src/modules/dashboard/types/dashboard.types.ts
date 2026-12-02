@@ -1,4 +1,5 @@
-export type DashboardRoleTier = "owner_admin" | "project_manager" | "team_member";
+export type DashboardRoleTier =
+  "owner_admin" | "project_manager" | "team_member";
 
 export type DateRangePreset =
   | "today"
@@ -180,6 +181,14 @@ export type DashboardFinanceSummary = {
 };
 
 export type DashboardPayload = {
+  organizationSummary?: {
+    totalUsers: number;
+    totalProjects: number;
+    completedProjects: number;
+    totalClients: number;
+    totalTasks: number;
+    pendingTasks: number;
+  };
   organizationName: string;
   userId: string;
   userFullName: string;

@@ -1,3 +1,4 @@
+import { readOrganizationRows } from "@/services/supabase/organization-read";
 import Link from "next/link";
 import { ArrowUpRight, ShieldCheck, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -15,10 +16,13 @@ export default async function RolesPage() {
   requirePermission(ctx, "roles.manage");
 
   const supabase = await createClient();
-  const { data: memberships } = await supabase
-    .from("memberships")
-    .select("role")
-    .eq("organization_id", ctx.organizationId);
+  const { data: memberships } = await readOrganizationRows(
+    ctx,
+    supabase
+      .from("memberships")
+      .select("role")
+      .eq("organization_id", ctx.organizationId),
+  );
 
   const countByRole = new Map<string, number>();
   for (const m of memberships ?? []) {
@@ -53,7 +57,8 @@ export default async function RolesPage() {
             <div className="text-sm font-medium text-ink">
               Server-Side RBAC & Multi-Tenant Isolation
             </div>
-            Every route, API endpoint, sidebar item, and dashboard widget is resolved from the server-side{" "}
+            Every route, API endpoint, sidebar item, and dashboard widget is
+            resolved from the server-side{" "}
             <code className="rounded bg-surface-muted px-1 py-0.5 text-ink">
               resolvePermissionsForRoles()
             </code>{" "}
@@ -69,7 +74,8 @@ export default async function RolesPage() {
             <code className="rounded bg-surface-muted px-1 py-0.5 text-ink">
               is_client_user
             </code>
-            ). Default-deny applies to all protected resources, and Owner-only safeguards prevent unauthorized privilege escalation.
+            ). Default-deny applies to all protected resources, and Owner-only
+            safeguards prevent unauthorized privilege escalation.
           </div>
         </div>
       </Card>

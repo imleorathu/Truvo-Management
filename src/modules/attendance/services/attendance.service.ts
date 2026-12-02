@@ -1,3 +1,4 @@
+import { readOrganizationRows } from "@/services/supabase/organization-read";
 import { createClient } from "@/services/supabase/server";
 import { getLocalWorkDate } from "@/utils";
 import type { WorkspaceContext } from "@/types";
@@ -36,23 +37,31 @@ type MemberJoin = {
 };
 
 export async function getAttendancePageData(
-  ctx: WorkspaceContext
+  ctx: WorkspaceContext,
 ): Promise<AttendancePageData> {
   const supabase = await createClient();
   const todayDate = getLocalWorkDate();
 
   const [recordsRes, membersRes] = await Promise.all([
-    supabase
-      .from("attendance_records")
-      .select("*, profiles!attendance_records_user_id_fkey(full_name, avatar_url)")
-      .eq("organization_id", ctx.organizationId)
-      .order("work_date", { ascending: false })
-      .order("clock_in_at", { ascending: false })
-      .limit(200),
-    supabase
-      .from("memberships")
-      .select("user_id, role, profiles(full_name, avatar_url)")
-      .eq("organization_id", ctx.organizationId),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("attendance_records")
+        .select(
+          "*, profiles!attendance_records_user_id_fkey(full_name, avatar_url)",
+        )
+        .eq("organization_id", ctx.organizationId)
+        .order("work_date", { ascending: false })
+        .order("clock_in_at", { ascending: false })
+        .limit(200),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("memberships")
+        .select("user_id, role, profiles(full_name, avatar_url)")
+        .eq("organization_id", ctx.organizationId),
+    ),
   ]);
 
   const records: AttendanceRecord[] = (
@@ -72,7 +81,8 @@ export async function getAttendancePageData(
     timezone: r.timezone || "Asia/Colombo",
     notes: r.notes,
     correction_note: r.correction_note,
-    approval_status: (r.approval_status as AttendanceApprovalStatus) || "approved",
+    approval_status:
+      (r.approval_status as AttendanceApprovalStatus) || "approved",
     approved_by: r.approved_by,
     created_at: r.created_at,
     user_avatar_url: r.profiles?.avatar_url ?? null,
@@ -87,8 +97,9 @@ export async function getAttendancePageData(
     }));
 
   const myTodayRecord =
-    records.find((r) => r.user_id === ctx.user.id && r.work_date === todayDate) ??
-    null;
+    records.find(
+      (r) => r.user_id === ctx.user.id && r.work_date === todayDate,
+    ) ?? null;
 
   return {
     todayDate,

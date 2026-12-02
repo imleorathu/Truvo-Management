@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 
 import { useMemo, useState } from "react";
@@ -50,7 +51,13 @@ function recomputeProgress(checklist: MyWorkChecklistItem[]) {
   };
 }
 
-export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
+export function MyWorkView({
+  initialTasks,
+  readOnly = false,
+}: {
+  initialTasks: MyWorkTask[];
+  readOnly?: boolean;
+}) {
   const router = useRouter();
   const [tasks, setTasks] = useState<MyWorkTask[]>(initialTasks);
   const [filter, setFilter] = useState<"all" | "active" | "completed">("all");
@@ -73,7 +80,7 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
 
   const selectedTask = useMemo(
     () => tasks.find((t) => t.id === selectedTaskId) ?? null,
-    [tasks, selectedTaskId]
+    [tasks, selectedTaskId],
   );
 
   const filteredTasks = useMemo(() => {
@@ -105,8 +112,9 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
   function openItemModal(
     taskId: string,
     item: MyWorkChecklistItem,
-    mode: "completed" | "reopened"
+    mode: "completed" | "reopened",
   ) {
+    if (readOnly) return;
     setActiveItemModal({ taskId, item, mode });
     setCommentText("");
     setCommentError(null);
@@ -119,7 +127,7 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
     const trimmed = commentText.trim();
     if (activeItemModal.mode === "completed" && !trimmed) {
       setCommentError(
-        "Please describe what you completed before marking this item done."
+        "Please describe what you completed before marking this item done.",
       );
       return;
     }
@@ -137,7 +145,7 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
             action: activeItemModal.mode,
             comment: trimmed,
           }),
-        }
+        },
       );
 
       const data = (await res.json().catch(() => ({}))) as {
@@ -183,13 +191,13 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
               ...item,
               isCompleted: nowCompleted,
               completedBy: nowCompleted
-                ? data.authorUserId ?? item.completedBy
+                ? (data.authorUserId ?? item.completedBy)
                 : item.completedBy,
               completedByName: nowCompleted
-                ? data.authorName ?? item.completedByName
+                ? (data.authorName ?? item.completedByName)
                 : item.completedByName,
               completedAt: nowCompleted
-                ? data.timestamp ?? item.completedAt
+                ? (data.timestamp ?? item.completedAt)
                 : item.completedAt,
               comments: [savedComment, ...item.comments],
             };
@@ -207,7 +215,7 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
             checklist: nextChecklist,
             progress: recomputeProgress(nextChecklist),
           };
-        })
+        }),
       );
 
       setActiveItemModal(null);
@@ -215,7 +223,7 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
       toast.success(
         activeItemModal.mode === "completed"
           ? "Checklist item completed successfully."
-          : "Checklist item reopened. Previous history preserved."
+          : "Checklist item reopened. Previous history preserved.",
       );
       router.refresh();
     } catch {
@@ -237,7 +245,7 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-        }
+        },
       );
 
       const data = (await res.json().catch(() => ({}))) as {
@@ -248,7 +256,9 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
       };
 
       if (!res.ok || !data.success) {
-        toast.error(data.error || "Unable to complete this task. Please try again.");
+        toast.error(
+          data.error || "Unable to complete this task. Please try again.",
+        );
         return;
       }
 
@@ -261,8 +271,8 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
                 completedAt: data.completedAt ?? new Date().toISOString(),
                 completedBy: data.completedBy ?? t.completedBy,
               }
-            : t
-        )
+            : t,
+        ),
       );
 
       setConfirmCompleteOpen(false);
@@ -324,7 +334,7 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
                 "rounded-[7px] px-3.5 py-1.5 text-[13px] font-medium transition-colors",
                 filter === key
                   ? "bg-brand text-[#080808]"
-                  : "text-secondary hover:text-ink"
+                  : "text-secondary hover:text-ink",
               )}
             >
               {label}
@@ -374,13 +384,16 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
                 <Card
                   className={cn(
                     "h-full p-5 transition-all group-hover:border-brand/50 group-focus-visible:ring-2 group-focus-visible:ring-brand/40",
-                    isDone && "opacity-85"
+                    isDone && "opacity-85",
                   )}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 text-[12px] text-muted">
-                        <FolderKanban size={13} className="shrink-0 text-brand" />
+                        <FolderKanban
+                          size={13}
+                          className="shrink-0 text-brand"
+                        />
                         <span className="truncate">{task.projectTitle}</span>
                       </div>
                       <h3 className="mt-1 text-[15px] font-medium text-ink group-hover:text-brand">
@@ -408,8 +421,8 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
                         {task.progress.totalCount > 0
                           ? `${task.progress.percentage}%`
                           : isDone
-                          ? "100%"
-                          : "Ready"}
+                            ? "100%"
+                            : "Ready"}
                       </span>
                     </div>
                     {task.progress.totalCount > 0 && (
@@ -427,7 +440,9 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
                       <StatusPill value={task.priority} />
                       <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted">
                         <CalendarDays size={12} />
-                        {task.dueDate ? formatDateInTz(task.dueDate) : "No deadline"}
+                        {task.dueDate
+                          ? formatDateInTz(task.dueDate)
+                          : "No deadline"}
                       </span>
                     </div>
                     <span className="inline-flex items-center gap-1 text-[12px] font-medium text-secondary group-hover:text-ink">
@@ -487,12 +502,21 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
 
             <div className="min-h-0 flex-1 space-y-6 overflow-y-auto py-5">
               {/* Description */}
+              {selectedTask.assignees && (
+                <p className="text-sm text-secondary">
+                  Assigned to:{" "}
+                  {selectedTask.assignees.map((a) => a.name).join(", ") ||
+                    "Unassigned"}
+                </p>
+              )}
               {selectedTask.description && (
                 <div className="rounded-[10px] border border-line bg-surface-muted/60 p-4 text-[13px] leading-6 text-ink">
                   <div className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted">
                     Task Brief
                   </div>
-                  <p className="whitespace-pre-wrap">{selectedTask.description}</p>
+                  <p className="whitespace-pre-wrap">
+                    {selectedTask.description}
+                  </p>
                 </div>
               )}
 
@@ -541,7 +565,9 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
                     Checklist Items ({selectedTask.checklist.length})
                   </h3>
                   <span className="text-[12px] text-muted">
-                    Click an item to submit work comment & complete
+                    {readOnly
+                      ? "Progress across all assignees"
+                      : "Click an item to submit work comment & complete"}
                   </span>
                 </div>
 
@@ -561,18 +587,18 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
                             "rounded-[12px] border p-4 transition-colors",
                             item.isCompleted
                               ? "border-emerald-500/30 bg-emerald-500/[0.04]"
-                              : "border-line bg-surface hover:border-brand/40"
+                              : "border-line bg-surface hover:border-brand/40",
                           )}
                         >
                           <div className="flex items-start justify-between gap-3">
                             <button
                               type="button"
-                              disabled={taskCompleted}
+                              disabled={taskCompleted || readOnly}
                               onClick={() =>
                                 openItemModal(
                                   selectedTask.id,
                                   item,
-                                  item.isCompleted ? "reopened" : "completed"
+                                  item.isCompleted ? "reopened" : "completed",
                                 )
                               }
                               className="flex flex-1 items-start gap-3 text-left disabled:cursor-not-allowed"
@@ -597,7 +623,7 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
                                       "text-[14px] font-medium",
                                       item.isCompleted
                                         ? "text-muted line-through"
-                                        : "text-ink"
+                                        : "text-ink",
                                     )}
                                   >
                                     {idx + 1}. {item.title}
@@ -607,7 +633,7 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
                                       "rounded-full px-2 py-0.5 text-[11px] font-medium",
                                       item.isCompleted
                                         ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                                        : "bg-surface-muted text-muted"
+                                        : "bg-surface-muted text-muted",
                                     )}
                                   >
                                     {item.isCompleted ? "Completed" : "Pending"}
@@ -631,7 +657,7 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
                               </div>
                             </button>
 
-                            {!taskCompleted && (
+                            {!taskCompleted && !readOnly && (
                               <div className="shrink-0">
                                 {item.isCompleted ? (
                                   <button
@@ -640,7 +666,7 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
                                       openItemModal(
                                         selectedTask.id,
                                         item,
-                                        "reopened"
+                                        "reopened",
                                       )
                                     }
                                     className="inline-flex items-center gap-1 rounded-[7px] border border-line px-2.5 py-1 text-[11px] font-medium text-secondary hover:bg-surface-muted hover:text-ink"
@@ -655,7 +681,7 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
                                       openItemModal(
                                         selectedTask.id,
                                         item,
-                                        "completed"
+                                        "completed",
                                       )
                                     }
                                   >
@@ -680,7 +706,13 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
                                         size={12}
                                         className="text-brand"
                                       />
-                                      <UserAvatar userId={c.authorUserId} src={c.authorAvatarUrl} name={c.authorName} size="xs" />{c.authorName}
+                                      <UserAvatar
+                                        userId={c.authorUserId}
+                                        src={c.authorAvatarUrl}
+                                        name={c.authorName}
+                                        size="xs"
+                                      />
+                                      {c.authorName}
                                       <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] capitalize text-muted">
                                         {c.actionType}
                                       </span>
@@ -706,7 +738,17 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
 
             {/* Footer — Complete Task Rule */}
             <div className="border-t border-line pt-4">
-              {selectedTask.status === "completed" ? (
+              {readOnly ? (
+                <p className="text-sm text-secondary">
+                  Organization view.{" "}
+                  <Link
+                    href="/my-work?scope=personal"
+                    className="text-brand-ink dark:text-brand"
+                  >
+                    Open your own assignments to update work.
+                  </Link>
+                </p>
+              ) : selectedTask.status === "completed" ? (
                 <div className="flex items-center justify-between rounded-[10px] border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-[13px] text-emerald-700 dark:text-emerald-300">
                   <span className="inline-flex items-center gap-2 font-medium">
                     <CheckCircle2 size={16} />
@@ -731,7 +773,9 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
                     </div>
                     <div className="mt-0.5 text-[12px] text-secondary">
                       {selectedTask.progress.remainingCount} checklist item
-                      {selectedTask.progress.remainingCount === 1 ? "" : "s"}{" "}
+                      {selectedTask.progress.remainingCount === 1
+                        ? ""
+                        : "s"}{" "}
                       remaining ({selectedTask.progress.completedCount}/
                       {selectedTask.progress.totalCount} completed).
                     </div>

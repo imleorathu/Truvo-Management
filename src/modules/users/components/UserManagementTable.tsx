@@ -1,9 +1,18 @@
 "use client";
 
+import { UserDetailsDialog } from "./UserDetailsDialog";
 import { useMemo, useState } from "react";
 import { AlertTriangle, Search, Trash2, Users, X } from "lucide-react";
 import { toast } from "sonner";
-import { Button, Card, FieldLabel, Input, ParticleButton, StatusPill, UserAvatar } from "@/components/ui";
+import {
+  Button,
+  Card,
+  FieldLabel,
+  Input,
+  ParticleButton,
+  StatusPill,
+  UserAvatar,
+} from "@/components/ui";
 import { formatDateInTz } from "@/utils";
 import { evaluateDeleteUserPermission } from "../delete-user-rules";
 
@@ -16,6 +25,9 @@ export interface ManagedUserRow {
   jobTitle: string | null;
   departmentName?: string | null;
   role: string;
+  accountStatus?: string;
+  projectAssignments?: {id:string;title:string}[];
+  recentActivity?: {id:string;action:string;summary:string|null}[];
   joinedLabel: string;
   assignedTaskCount?: number;
 }
@@ -54,8 +66,10 @@ export function UserManagementTable({
   actorRole: string;
   organizationName: string;
 }) {
+  const [selectedUser, setSelectedUser] = useState<ManagedUserRow | null>(null);
   const [members, setMembers] = useState<ManagedUserRow[]>(initialMembers);
-  const [deletedUsers, setDeletedUsers] = useState<DeletedUserAuditRow[]>(initialDeletedUsers);
+  const [deletedUsers, setDeletedUsers] =
+    useState<DeletedUserAuditRow[]>(initialDeletedUsers);
   const [view, setView] = useState<"active" | "deleted">("active");
   const [search, setSearch] = useState("");
   const [draftRoles, setDraftRoles] = useState<Record<string, string>>({});
@@ -70,18 +84,23 @@ export function UserManagementTable({
     if (nextRole === member.role) return;
     setUpdatingRoleId(member.userId);
     try {
-      const res = await fetch(`/api/v1/users/${encodeURIComponent(member.userId)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: nextRole }),
-      });
+      const res = await fetch(
+        `/api/v1/users/${encodeURIComponent(member.userId)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: nextRole }),
+        },
+      );
       const data = await res.json();
       if (!res.ok) {
         toast.error(data.error ?? "Could not update user role.");
         return;
       }
       setMembers((prev) =>
-        prev.map((m) => (m.userId === member.userId ? { ...m, role: nextRole } : m))
+        prev.map((m) =>
+          m.userId === member.userId ? { ...m, role: nextRole } : m,
+        ),
       );
       toast.success("Role updated.");
     } catch {
@@ -94,11 +113,13 @@ export function UserManagementTable({
   const isAdmin = ["owner", "admin"].includes(actorRole);
   const activeOwnerCount = useMemo(
     () => members.filter((m) => m.role === "owner").length,
-    [members]
+    [members],
   );
 
   const stats = useMemo(() => {
-    const admins = members.filter((m) => ["owner", "admin"].includes(m.role)).length;
+    const admins = members.filter((m) =>
+      ["owner", "admin"].includes(m.role),
+    ).length;
     const clients = members.filter((m) => m.role === "client").length;
     const team = members.length - admins - clients;
     return { total: members.length, admins, team, clients };
@@ -112,7 +133,7 @@ export function UserManagementTable({
         m.fullName.toLowerCase().includes(q) ||
         (m.departmentName?.toLowerCase().includes(q) ?? false) ||
         m.email.toLowerCase().includes(q) ||
-        m.role.toLowerCase().includes(q)
+        m.role.toLowerCase().includes(q),
     );
   }, [members, search]);
 
@@ -126,28 +147,35 @@ export function UserManagementTable({
     e.preventDefault();
     if (!deleteTarget || deleting) return;
 
-    if (confirmEmail.trim().toLowerCase() !== deleteTarget.email.toLowerCase()) {
+    if (
+      confirmEmail.trim().toLowerCase() !== deleteTarget.email.toLowerCase()
+    ) {
       toast.error("Type the user's exact email address to confirm deletion.");
       return;
     }
 
     setDeleting(true);
     try {
-      const res = await fetch(`/api/v1/users/${encodeURIComponent(deleteTarget.userId)}`, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          confirmEmail: confirmEmail.trim(),
-          reason: reason.trim() || undefined,
-        }),
-      });
+      const res = await fetch(
+        `/api/v1/users/${encodeURIComponent(deleteTarget.userId)}`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            confirmEmail: confirmEmail.trim(),
+            reason: reason.trim() || undefined,
+          }),
+        },
+      );
       const data = await res.json();
       if (!res.ok) {
         toast.error(data.error ?? "Could not delete user.");
         return;
       }
 
-      setMembers((prev) => prev.filter((m) => m.userId !== deleteTarget.userId));
+      setMembers((prev) =>
+        prev.filter((m) => m.userId !== deleteTarget.userId),
+      );
       setDeletedUsers((prev) => [
         {
           id: `local-${Date.now()}`,
@@ -170,22 +198,39 @@ export function UserManagementTable({
 
   return (
     <div className="space-y-4">
+      {selectedUser && <UserDetailsDialog user={selectedUser} onClose={()=>setSelectedUser(null)}/>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Card className="p-4">
-          <div className="text-[11px] uppercase tracking-wider text-muted">Active Users</div>
-          <div className="mt-1 text-2xl font-semibold text-ink">{stats.total}</div>
+          <div className="text-[11px] uppercase tracking-wider text-muted">
+            Active Users
+          </div>
+          <div className="mt-1 text-2xl font-semibold text-ink">
+            {stats.total}
+          </div>
         </Card>
         <Card className="p-4">
-          <div className="text-[11px] uppercase tracking-wider text-muted">Owners & Admins</div>
-          <div className="mt-1 text-2xl font-semibold text-ink">{stats.admins}</div>
+          <div className="text-[11px] uppercase tracking-wider text-muted">
+            Owners & Admins
+          </div>
+          <div className="mt-1 text-2xl font-semibold text-ink">
+            {stats.admins}
+          </div>
         </Card>
         <Card className="p-4">
-          <div className="text-[11px] uppercase tracking-wider text-muted">Team Members</div>
-          <div className="mt-1 text-2xl font-semibold text-ink">{stats.team}</div>
+          <div className="text-[11px] uppercase tracking-wider text-muted">
+            Team Members
+          </div>
+          <div className="mt-1 text-2xl font-semibold text-ink">
+            {stats.team}
+          </div>
         </Card>
         <Card className="p-4">
-          <div className="text-[11px] uppercase tracking-wider text-muted">Clients</div>
-          <div className="mt-1 text-2xl font-semibold text-ink">{stats.clients}</div>
+          <div className="text-[11px] uppercase tracking-wider text-muted">
+            Clients
+          </div>
+          <div className="mt-1 text-2xl font-semibold text-ink">
+            {stats.clients}
+          </div>
         </Card>
       </div>
 
@@ -257,10 +302,19 @@ export function UserManagementTable({
                     className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <UserAvatar userId={m.userId} src={m.avatarUrl} name={m.fullName} email={m.email} size="md" />
+                      <UserAvatar
+                        userId={m.userId}
+                        src={m.avatarUrl}
+                        name={m.fullName}
+                        email={m.email}
+                        size="md"
+                      />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-ink">
-                          <span className="truncate">{m.fullName}</span>
+                          {actorRole === "owner" ? <button type="button" className="truncate text-left hover:underline" onClick={()=>setSelectedUser(m)}>{m.fullName}</button> : <span className="truncate">{m.fullName}</span>}
+                          {m.accountStatus && (
+                            <StatusPill value={m.accountStatus} />
+                          )}
                           {m.userId === actorId && (
                             <span className="rounded-full bg-brand/12 px-2 py-0.5 text-[10px] font-medium text-brand">
                               You
@@ -268,33 +322,44 @@ export function UserManagementTable({
                           )}
                         </div>
                         <div className="truncate text-xs text-muted">
-                          {m.email} · {m.jobTitle ?? "Member"}{m.departmentName ? ` · ${m.departmentName}` : ""} · Joined {m.joinedLabel}
+                          {m.email} · {m.jobTitle ?? "Member"}
+                          {m.departmentName ? ` · ${m.departmentName}` : ""} ·
+                          Joined {m.joinedLabel}
                           {typeof m.assignedTaskCount === "number" && (
-                            <span> · {m.assignedTaskCount} assigned {m.assignedTaskCount === 1 ? "task" : "tasks"}</span>
+                            <span>
+                              {" "}
+                              · {m.assignedTaskCount} assigned{" "}
+                              {m.assignedTaskCount === 1 ? "task" : "tasks"}
+                            </span>
                           )}
                         </div>
                       </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {isAdmin && m.userId !== actorId && (m.role !== "owner" || actorRole === "owner") ? (
+                      {isAdmin &&
+                      m.userId !== actorId &&
+                      (m.role !== "owner" || actorRole === "owner") ? (
                         <div className="flex items-center gap-2">
                           <select
                             name="role"
                             value={draftRoles[m.userId] ?? m.role}
                             onChange={(e) =>
-                              setDraftRoles((prev) => ({ ...prev, [m.userId]: e.target.value }))
+                              setDraftRoles((prev) => ({
+                                ...prev,
+                                [m.userId]: e.target.value,
+                              }))
                             }
                             aria-label={`Role for ${m.fullName}`}
                             className="rounded-xl border border-line bg-surface-muted px-3 py-1.5 text-xs font-bold capitalize text-ink"
                           >
-                            {ROLES.filter((r) => r !== "owner" || actorRole === "owner").map(
-                              (r) => (
-                                <option key={r} value={r}>
-                                  {r.replaceAll("_", " ")}
-                                </option>
-                              )
-                            )}
+                            {ROLES.filter(
+                              (r) => r !== "owner" || actorRole === "owner",
+                            ).map((r) => (
+                              <option key={r} value={r}>
+                                {r.replaceAll("_", " ")}
+                              </option>
+                            ))}
                           </select>
                           <ParticleButton
                             size="sm"
@@ -371,11 +436,15 @@ export function UserManagementTable({
                   <AlertTriangle size={20} />
                 </div>
                 <div>
-                  <h3 id="delete-user-modal-title" className="text-[17px] font-semibold text-ink">
+                  <h3
+                    id="delete-user-modal-title"
+                    className="text-[17px] font-semibold text-ink"
+                  >
                     Delete User?
                   </h3>
                   <p className="mt-0.5 text-[13px] text-secondary">
-                    Are you sure you want to delete this user from your TRUVO workspace? Their active access will be revoked.
+                    Are you sure you want to delete this user from your TRUVO
+                    workspace? Their active access will be revoked.
                   </p>
                 </div>
               </div>
@@ -392,15 +461,21 @@ export function UserManagementTable({
             <div className="mt-4 space-y-1.5 rounded-[10px] border border-line bg-surface-muted/60 p-3.5 text-[13px]">
               <div className="flex justify-between gap-2">
                 <span className="text-muted">Full name</span>
-                <span className="font-medium text-ink">{deleteTarget.fullName}</span>
+                <span className="font-medium text-ink">
+                  {deleteTarget.fullName}
+                </span>
               </div>
               <div className="flex justify-between gap-2">
                 <span className="text-muted">Email</span>
-                <span className="font-mono text-[12px] text-ink">{deleteTarget.email}</span>
+                <span className="font-mono text-[12px] text-ink">
+                  {deleteTarget.email}
+                </span>
               </div>
               <div className="flex justify-between gap-2">
                 <span className="text-muted">Current role</span>
-                <span className="capitalize text-ink">{deleteTarget.role.replaceAll("_", " ")}</span>
+                <span className="capitalize text-ink">
+                  {deleteTarget.role.replaceAll("_", " ")}
+                </span>
               </div>
               <div className="flex justify-between gap-2">
                 <span className="text-muted">Workspace</span>
@@ -411,7 +486,11 @@ export function UserManagementTable({
             <form onSubmit={handleConfirmDelete} className="mt-4 space-y-3.5">
               <div>
                 <FieldLabel>
-                  Type <span className="font-mono text-ink">{deleteTarget.email}</span> to confirm
+                  Type{" "}
+                  <span className="font-mono text-ink">
+                    {deleteTarget.email}
+                  </span>{" "}
+                  to confirm
                 </FieldLabel>
                 <Input
                   required
@@ -432,7 +511,9 @@ export function UserManagementTable({
               </div>
 
               <p className="text-[11px] leading-4 text-muted">
-                Active sessions and pending invitations will be revoked immediately. Historical projects, tasks, attendance, and work logs remain preserved for audit integrity.
+                Active sessions and pending invitations will be revoked
+                immediately. Historical projects, tasks, attendance, and work
+                logs remain preserved for audit integrity.
               </p>
 
               <div className="flex justify-end gap-2 pt-1">
@@ -449,7 +530,8 @@ export function UserManagementTable({
                   type="submit"
                   disabled={
                     deleting ||
-                    confirmEmail.trim().toLowerCase() !== deleteTarget.email.toLowerCase()
+                    confirmEmail.trim().toLowerCase() !==
+                      deleteTarget.email.toLowerCase()
                   }
                   className="inline-flex h-9 items-center gap-1.5 rounded-[8px] bg-red-600 px-4 text-[13px] font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40"
                 >

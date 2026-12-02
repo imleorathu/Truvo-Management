@@ -1,3 +1,4 @@
+import { readOrganizationRows } from "@/services/supabase/organization-read";
 import { createClient } from "@/services/supabase/server";
 import type { WorkspaceContext } from "@/types";
 import type { WorkLogEntry, WorkLogsPageData } from "../types/work-log.types";
@@ -19,28 +20,39 @@ type EntryJoin = {
 };
 
 export async function getWorkLogsPageData(
-  ctx: WorkspaceContext
+  ctx: WorkspaceContext,
 ): Promise<WorkLogsPageData> {
   const supabase = await createClient();
 
   const [entriesRes, projectsRes, tasksRes] = await Promise.all([
-    supabase
-      .from("time_entries")
-      .select("*, projects(title), tasks(title), profiles(full_name, avatar_url)")
-      .eq("organization_id", ctx.organizationId)
-      .order("work_date", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(150),
-    supabase
-      .from("projects")
-      .select("id, title")
-      .eq("organization_id", ctx.organizationId)
-      .order("title"),
-    supabase
-      .from("tasks")
-      .select("id, title")
-      .eq("organization_id", ctx.organizationId)
-      .order("title"),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("time_entries")
+        .select(
+          "*, projects(title), tasks(title), profiles(full_name, avatar_url)",
+        )
+        .eq("organization_id", ctx.organizationId)
+        .order("work_date", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(150),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("projects")
+        .select("id, title")
+        .eq("organization_id", ctx.organizationId)
+        .order("title"),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("tasks")
+        .select("id, title")
+        .eq("organization_id", ctx.organizationId)
+        .order("title"),
+    ),
   ]);
 
   const entries: WorkLogEntry[] = (

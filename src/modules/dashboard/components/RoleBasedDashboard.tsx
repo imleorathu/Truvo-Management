@@ -1,5 +1,6 @@
 "use client";
 
+import { StatCard } from "@/components/stat-card";
 import { useMemo } from "react";
 import dynamic from "next/dynamic";
 import {
@@ -33,7 +34,7 @@ import type { DashboardPayload } from "../types/dashboard.types";
 const AnalyticsChartsSection = dynamic(
   () =>
     import("./charts/AnalyticsChartsSection").then(
-      (m) => m.AnalyticsChartsSection
+      (m) => m.AnalyticsChartsSection,
     ),
   {
     loading: () => (
@@ -53,7 +54,7 @@ const AnalyticsChartsSection = dynamic(
         </div>
       </div>
     ),
-  }
+  },
 );
 
 /**
@@ -89,32 +90,38 @@ export function RoleBasedDashboard({
       payload.permissions && payload.permissions.length > 0
         ? payload.permissions
         : resolvePermissionsForRoles([payload.role]),
-    [payload.permissions, payload.role]
+    [payload.permissions, payload.role],
   );
 
   const presetKey = useMemo(
     () =>
-      payload.dashboardPreset ?? resolveDashboardPreset(permissions, payload.role),
-    [payload.dashboardPreset, permissions, payload.role]
+      payload.dashboardPreset ??
+      resolveDashboardPreset(permissions, payload.role),
+    [payload.dashboardPreset, permissions, payload.role],
   );
 
   const authorizedWidgets = useMemo(() => {
-    const layout = ROLE_DASHBOARD_LAYOUTS[presetKey] ?? ROLE_DASHBOARD_LAYOUTS.team_member;
+    const layout =
+      ROLE_DASHBOARD_LAYOUTS[presetKey] ?? ROLE_DASHBOARD_LAYOUTS.team_member;
     return layout.filter((id) => {
       const def = DASHBOARD_WIDGET_REGISTRY[id];
       return def ? hasPermission(permissions, def.permission) : false;
     });
   }, [presetKey, permissions]);
 
-  const enabledSet = useMemo(() => new Set<DashboardWidgetId>(authorizedWidgets), [authorizedWidgets]);
+  const enabledSet = useMemo(
+    () => new Set<DashboardWidgetId>(authorizedWidgets),
+    [authorizedWidgets],
+  );
 
   const projectMap = useMemo(
     () => Object.fromEntries(payload.projects.map((p) => [p.id, p.title])),
-    [payload.projects]
+    [payload.projects],
   );
   const memberMap = useMemo(
-    () => Object.fromEntries(payload.members.map((m) => [m.user_id, m.full_name])),
-    [payload.members]
+    () =>
+      Object.fromEntries(payload.members.map((m) => [m.user_id, m.full_name])),
+    [payload.members],
   );
 
   const showFinanceFirst =
@@ -123,7 +130,12 @@ export function RoleBasedDashboard({
     presetKey !== "finance_manager" && enabledSet.has("financeSummary");
 
   const breakdownWidgets = (
-    ["teamWorkload", "attendanceOverview", "workLogOverview", "recentActivity"] as const
+    [
+      "teamWorkload",
+      "attendanceOverview",
+      "workLogOverview",
+      "recentActivity",
+    ] as const
   ).filter((id) => enabledSet.has(id));
 
   return (
@@ -150,6 +162,21 @@ export function RoleBasedDashboard({
         onReset={resetFilters}
         onExitSample={() => setShowSample(false)}
       />
+      {payload.role === "owner" && payload.organizationSummary && (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {Object.entries({
+            "Organization users": payload.organizationSummary.totalUsers,
+            "All projects": payload.organizationSummary.totalProjects,
+            "Completed projects": payload.organizationSummary.completedProjects,
+            "All clients": payload.organizationSummary.totalClients,
+            "All tasks": payload.organizationSummary.totalTasks,
+            "Pending tasks": payload.organizationSummary.pendingTasks,
+          }).map(([label, value]) => (
+            <StatCard key={label} label={label} value={value} />
+          ))}
+        </div>
+      )}
+
 
       {/* 2. Unified Selectable KPI Strip */}
       <DashboardKpiStrip
@@ -169,8 +196,14 @@ export function RoleBasedDashboard({
         metrics={metrics}
         showProjectStatus={enabledSet.has("projectHealth")}
         showTeamWorkload={enabledSet.has("teamWorkload")}
-        showAttendanceHours={enabledSet.has("workLogOverview") || enabledSet.has("attendanceOverview")}
-        showClientPerformance={hasPermission(permissions, "clients.view") && payload.clients.length > 0}
+        showAttendanceHours={
+          enabledSet.has("workLogOverview") ||
+          enabledSet.has("attendanceOverview")
+        }
+        showClientPerformance={
+          hasPermission(permissions, "clients.view") &&
+          payload.clients.length > 0
+        }
         showFinanceCharts={enabledSet.has("financeSummary")}
         financePriority={showFinanceFirst}
         isRefreshing={isRefreshing}
@@ -189,7 +222,13 @@ export function RoleBasedDashboard({
           className="grid gap-4 lg:grid-cols-12"
         >
           {enabledSet.has("myWorkSummary") ? (
-            <div className={enabledSet.has("projectHealth") ? "lg:col-span-7" : "lg:col-span-12"}>
+            <div
+              className={
+                enabledSet.has("projectHealth")
+                  ? "lg:col-span-7"
+                  : "lg:col-span-12"
+              }
+            >
               <MyWorkSummaryWidget
                 tasks={payload.tasks}
                 projectMap={projectMap}
@@ -197,14 +236,26 @@ export function RoleBasedDashboard({
               />
             </div>
           ) : enabledSet.has("clientPortfolio") ? (
-            <div className={enabledSet.has("projectHealth") ? "lg:col-span-7" : "lg:col-span-12"}>
+            <div
+              className={
+                enabledSet.has("projectHealth")
+                  ? "lg:col-span-7"
+                  : "lg:col-span-12"
+              }
+            >
               <ClientPortfolioWidget
                 clients={payload.clients}
                 projects={payload.projects}
               />
             </div>
           ) : enabledSet.has("attentionCenter") ? (
-            <div className={enabledSet.has("projectHealth") ? "lg:col-span-7" : "lg:col-span-12"}>
+            <div
+              className={
+                enabledSet.has("projectHealth")
+                  ? "lg:col-span-7"
+                  : "lg:col-span-12"
+              }
+            >
               <AttentionCenter
                 items={metrics.attentionItems}
                 isEmptyWorkspace={metrics.isEmptyWorkspace}
@@ -251,7 +302,9 @@ export function RoleBasedDashboard({
       />
 
       {/* 5. Owner Business & Finance Overview */}
-      {showFinanceSecondary && <FinanceSummaryWidget finance={payload.finance} />}
+      {showFinanceSecondary && (
+        <FinanceSummaryWidget finance={payload.finance} />
+      )}
 
       {/* 6. Balanced Breakdown Row (Zero Blank Gaps) */}
       {breakdownWidgets.length > 0 && (

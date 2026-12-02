@@ -1,3 +1,4 @@
+import { readOrganizationRows } from "@/services/supabase/organization-read";
 import "server-only";
 import { createClient } from "@/services/supabase/server";
 import { createAdminClient } from "@/services/supabase/admin";
@@ -25,13 +26,16 @@ export async function loadDepartments(ctx: WorkspaceContext, id?: string) {
   if (id) query = query.eq("id", id);
 
   const [result, memberships] = await Promise.all([
-    query,
-    db
-      .from("memberships")
-      .select(
-        "user_id,role,department_id,department_joined_at,profiles(full_name,avatar_url,job_title,deleted_at)",
-      )
-      .eq("organization_id", ctx.organizationId),
+    readOrganizationRows(ctx, query),
+    readOrganizationRows(
+      ctx,
+      db
+        .from("memberships")
+        .select(
+          "user_id,role,department_id,department_joined_at,profiles(full_name,avatar_url,job_title,deleted_at)",
+        )
+        .eq("organization_id", ctx.organizationId),
+    ),
   ]);
   if (result.error)
     throw new Error("Unable to load departments. Please retry.");

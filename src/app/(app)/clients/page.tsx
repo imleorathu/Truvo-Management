@@ -1,3 +1,4 @@
+import { readOrganizationRows } from "@/services/supabase/organization-read";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { requirePermission } from "@/lib/rbac";
@@ -18,24 +19,39 @@ export default async function ClientsPage({
   const [clientsRes, membersRes] = await withReadRetry(
     async () =>
       Promise.all([
-        supabase
-          .from("clients")
-          .select("id, name, company, email, phone, industry, status, contract_value, account_manager_id, created_at")
-          .eq("organization_id", ctx.organizationId)
-          .order("created_at", { ascending: false })
-          .limit(250),
-        supabase
-          .from("memberships")
-          .select("user_id, role, profiles(full_name)")
-          .eq("organization_id", ctx.organizationId),
+        readOrganizationRows(
+          ctx,
+          supabase
+            .from("clients")
+            .select(
+              "id, name, company, email, phone, industry, status, contract_value, account_manager_id, created_at",
+            )
+            .eq("organization_id", ctx.organizationId)
+            .order("created_at", { ascending: false })
+            .limit(250),
+        ),
+        readOrganizationRows(
+          ctx,
+          supabase
+            .from("memberships")
+            .select("user_id, role, profiles(full_name)")
+            .eq("organization_id", ctx.organizationId),
+        ),
       ]),
-    { maxAttempts: 2 }
+    { maxAttempts: 2 },
   );
 
-  type MemberRow = { user_id: string; role: string; profiles: { full_name: string | null } | null };
+  type MemberRow = {
+    user_id: string;
+    role: string;
+    profiles: { full_name: string | null } | null;
+  };
   const members = ((membersRes.data ?? []) as unknown as MemberRow[])
     .filter((m) => m.role !== "client")
-    .map((m) => ({ id: m.user_id, name: m.profiles?.full_name ?? "Team Member" }));
+    .map((m) => ({
+      id: m.user_id,
+      name: m.profiles?.full_name ?? "Team Member",
+    }));
 
   return (
     <div>
@@ -44,18 +60,20 @@ export default async function ClientsPage({
         description="Manage agency client accounts, contacts, retainers, communication history, and billing."
       />
       <ClientsWorkspace
-        clients={(clientsRes.data ?? []) as {
-          id: string;
-          name: string;
-          company: string | null;
-          email: string | null;
-          phone: string | null;
-          industry: string | null;
-          status: string;
-          contract_value: number | null;
-          account_manager_id: string | null;
-          created_at: string;
-        }[]}
+        clients={
+          (clientsRes.data ?? []) as {
+            id: string;
+            name: string;
+            company: string | null;
+            email: string | null;
+            phone: string | null;
+            industry: string | null;
+            status: string;
+            contract_value: number | null;
+            account_manager_id: string | null;
+            created_at: string;
+          }[]
+        }
         members={members}
         openNewDefault={sp.new === "1"}
       />

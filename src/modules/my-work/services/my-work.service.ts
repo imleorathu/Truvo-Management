@@ -1,3 +1,6 @@
+import { hasOrganizationWideOwnerAccess } from "@/lib/rbac/organization-visibility";
+import { readOrganizationRows } from "@/services/supabase/organization-read";
+import { getTasksPageData } from "@/modules/tasks/services/task.service";
 import { createClient } from "@/services/supabase/server";
 import type { WorkspaceContext } from "@/types";
 import type {
@@ -8,7 +11,7 @@ import type {
 } from "../types/my-work.types";
 
 export function computeChecklistProgress(
-  items: { isCompleted: boolean }[]
+  items: { isCompleted: boolean }[],
 ): ChecklistProgressSummary {
   const totalCount = items.length;
   const completedCount = items.filter((i) => i.isCompleted).length;
@@ -30,9 +33,95 @@ export function computeChecklistProgress(
  * and live database-calculated progress.
  */
 export async function getMyWorkTasks(
-  ctx: WorkspaceContext
+  ctx: WorkspaceContext,
+  personalOnly = false,
 ): Promise<MyWorkTask[]> {
   const supabase = await createClient();
+  if (hasOrganizationWideOwnerAccess(ctx) && !personalOnly) {
+    const [data, assignments] = await Promise.all([
+      getTasksPageData(ctx),
+      readOrganizationRows(
+        ctx,
+        supabase
+          .from("task_assignments")
+          .select("task_id, assigned_user_id")
+          .eq("organization_id", ctx.organizationId),
+      ),
+    ]);
+    return data.tasks.map((task) => {
+      const assigneeIds = [
+        ...new Set(
+          [
+            task.assignee_id,
+            ...(assignments.data ?? [])
+              .filter((a) => a.task_id === task.id)
+              .map((a) => String(a.assigned_user_id)),
+          ].filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      const checklist = data.checklists
+        .filter((item) => item.task_id === task.id)
+        .map((item, position) => {
+          const states = data.checklistCompletions.filter(
+            (c) => c.checklist_item_id === item.id,
+          );
+          const isCompleted =
+            assigneeIds.length > 0
+              ? assigneeIds.every((id) =>
+                  states.some(
+                    (c) => c.assigned_user_id === id && c.is_completed,
+                  ),
+                )
+              : item.completed;
+          return {
+            id: item.id,
+            taskId: task.id,
+            title: item.title,
+            position,
+            isCompleted,
+            completedBy: null,
+            completedByName: null,
+            completedAt: null,
+            comments: data.checklistComments
+              .filter((c) => c.checklist_item_id === item.id)
+              .map((c) => ({
+                id: c.id,
+                checklistItemId: c.checklist_item_id,
+                taskId: c.task_id,
+                assignedUserId: c.assigned_user_id,
+                authorUserId: c.author_user_id,
+                authorName: c.author_name,
+                authorAvatarUrl: c.author_avatar_url,
+                actionType:
+                  c.action_type as ChecklistCommentRecord["actionType"],
+                commentText: c.comment_text,
+                createdAt: c.created_at,
+              })),
+          };
+        });
+      return {
+        id: task.id,
+        projectId: task.project_id,
+        projectTitle:
+          data.projects.find((p) => p.id === task.project_id)?.title ??
+          "Workspace Project",
+        title: task.title,
+        description: task.description,
+        status: task.status,
+        priority: task.priority,
+        dueDate: task.due_date,
+        createdAt: task.created_at,
+        completedAt: null,
+        completedBy: null,
+        checklist,
+        progress: computeChecklistProgress(checklist),
+        assignees: assigneeIds.map((id) => ({
+          id,
+          name: data.members.find((m) => m.id === id)?.name ?? "Workspace user",
+        })),
+      };
+    });
+  }
 
   const [assignmentsRes, directTasksRes, projectsRes, membersRes] =
     await Promise.all([
@@ -44,7 +133,7 @@ export async function getMyWorkTasks(
       supabase
         .from("tasks")
         .select(
-          "id, project_id, title, description, status, priority, due_date, created_at, completed_at, completed_by"
+          "id, project_id, title, description, status, priority, due_date, created_at, completed_at, completed_by",
         )
         .eq("organization_id", ctx.organizationId)
         .eq("assignee_id", ctx.user.id)
@@ -61,7 +150,7 @@ export async function getMyWorkTasks(
     ]);
 
   const assignedTaskIds = new Set<string>(
-    (assignmentsRes.data ?? []).map((r) => String(r.task_id))
+    (assignmentsRes.data ?? []).map((r) => String(r.task_id)),
   );
   const directTasks = directTasksRes.data ?? [];
   for (const t of directTasks) {
@@ -71,7 +160,7 @@ export async function getMyWorkTasks(
   // Fetch any tasks linked solely through task_assignments (multi-assignee support)
   const directIds = new Set(directTasks.map((t) => String(t.id)));
   const extraIds = Array.from(assignedTaskIds).filter(
-    (id) => !directIds.has(id)
+    (id) => !directIds.has(id),
   );
 
   let allTasks = [...directTasks];
@@ -79,7 +168,7 @@ export async function getMyWorkTasks(
     const { data: extraTasks } = await supabase
       .from("tasks")
       .select(
-        "id, project_id, title, description, status, priority, due_date, created_at, completed_at, completed_by"
+        "id, project_id, title, description, status, priority, due_date, created_at, completed_at, completed_by",
       )
       .eq("organization_id", ctx.organizationId)
       .in("id", extraIds)
@@ -93,7 +182,7 @@ export async function getMyWorkTasks(
 
   const taskIds = allTasks.map((t) => String(t.id));
   const projectMap = new Map<string, string>(
-    (projectsRes.data ?? []).map((p) => [String(p.id), String(p.title)])
+    (projectsRes.data ?? []).map((p) => [String(p.id), String(p.title)]),
   );
   const avatarMap = new Map<string, string | null>();
   const nameMap = new Map<string, string>();
@@ -116,7 +205,7 @@ export async function getMyWorkTasks(
     supabase
       .from("task_checklist_completions")
       .select(
-        "id, checklist_item_id, task_id, assigned_user_id, is_completed, completed_by, completed_at, updated_at"
+        "id, checklist_item_id, task_id, assigned_user_id, is_completed, completed_by, completed_at, updated_at",
       )
       .eq("organization_id", ctx.organizationId)
       .eq("assigned_user_id", ctx.user.id)
@@ -124,7 +213,7 @@ export async function getMyWorkTasks(
     supabase
       .from("task_checklist_comments")
       .select(
-        "id, checklist_item_id, task_id, assigned_user_id, author_user_id, action_type, comment_text, created_at"
+        "id, checklist_item_id, task_id, assigned_user_id, author_user_id, action_type, comment_text, created_at",
       )
       .eq("organization_id", ctx.organizationId)
       .eq("assigned_user_id", ctx.user.id)
@@ -160,7 +249,8 @@ export async function getMyWorkTasks(
       authorUserId: String(c.author_user_id),
       authorAvatarUrl: avatarMap.get(String(c.author_user_id)) ?? null,
       authorName: nameMap.get(String(c.author_user_id)) ?? "Team Member",
-      actionType: (c.action_type as "completed" | "reopened" | "comment") ?? "completed",
+      actionType:
+        (c.action_type as "completed" | "reopened" | "comment") ?? "completed",
       commentText: String(c.comment_text),
       createdAt: String(c.created_at),
     });
@@ -181,7 +271,7 @@ export async function getMyWorkTasks(
       isCompleted: comp ? comp.is_completed : false,
       completedBy: comp?.completed_by ?? null,
       completedByName: comp?.completed_by
-        ? nameMap.get(comp.completed_by) ?? "Team Member"
+        ? (nameMap.get(comp.completed_by) ?? "Team Member")
         : null,
       completedAt: comp?.completed_at ?? null,
       comments: commentsByItem.get(itemId) ?? [],

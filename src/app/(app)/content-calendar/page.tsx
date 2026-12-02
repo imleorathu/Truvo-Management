@@ -1,3 +1,4 @@
+import { readOrganizationRows } from "@/services/supabase/organization-read";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { requirePermission } from "@/lib/rbac";
@@ -15,12 +16,24 @@ export default async function ContentCalendarPage({
   const supabase = await createClient();
 
   const [itemsRes, clientsRes] = await Promise.all([
-    supabase
-      .from("content_items")
-      .select("id, title, content_type, platform, status, publish_date, caption, hashtags")
-      .eq("organization_id", ctx.organizationId)
-      .order("publish_date", { ascending: true }),
-    supabase.from("clients").select("id, name").eq("organization_id", ctx.organizationId).order("name"),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("content_items")
+        .select(
+          "id, title, content_type, platform, status, publish_date, caption, hashtags",
+        )
+        .eq("organization_id", ctx.organizationId)
+        .order("publish_date", { ascending: true }),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("clients")
+        .select("id, name")
+        .eq("organization_id", ctx.organizationId)
+        .order("name"),
+    ),
   ]);
 
   return (

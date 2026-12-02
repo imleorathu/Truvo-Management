@@ -1,3 +1,4 @@
+import { readOrganizationRows } from "@/services/supabase/organization-read";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
@@ -48,24 +49,30 @@ export default async function ClientDetailPage({
         supabase
           .from("clients")
           .select(
-            "id, name, company, email, phone, industry, address, status, account_manager_id, contract_value, contract_start, contract_end, notes"
+            "id, name, company, email, phone, industry, address, status, account_manager_id, contract_value, contract_start, contract_end, notes",
           )
           .eq("id", id)
           .eq("organization_id", ctx.organizationId)
           .maybeSingle(),
-        supabase
-          .from("client_contacts")
-          .select("id, name, role, email, phone")
-          .eq("client_id", id)
-          .eq("organization_id", ctx.organizationId)
-          .order("created_at", { ascending: false })
-          .limit(100),
-        supabase
-          .from("memberships")
-          .select("user_id, role, profiles(full_name)")
-          .eq("organization_id", ctx.organizationId),
+        readOrganizationRows(
+          ctx,
+          supabase
+            .from("client_contacts")
+            .select("id, name, role, email, phone")
+            .eq("client_id", id)
+            .eq("organization_id", ctx.organizationId)
+            .order("created_at", { ascending: false })
+            .limit(100),
+        ),
+        readOrganizationRows(
+          ctx,
+          supabase
+            .from("memberships")
+            .select("user_id, role, profiles(full_name)")
+            .eq("organization_id", ctx.organizationId),
+        ),
       ]),
-    { maxAttempts: 2 }
+    { maxAttempts: 2 },
   );
 
   if (!clientRes.data) notFound();
@@ -98,7 +105,9 @@ export default async function ClientDetailPage({
       client={sanitizedClient}
       initialContacts={(contactsRes.data ?? []) as ClientContactRow[]}
       members={members}
-      initialTab={initialTab === "invoices" && !canViewFinance ? "overview" : initialTab}
+      initialTab={
+        initialTab === "invoices" && !canViewFinance ? "overview" : initialTab
+      }
       canViewInvoices={canViewFinance}
     />
   );
