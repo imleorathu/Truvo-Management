@@ -405,8 +405,14 @@ export async function getDashboardData(
     ? rawTasks.filter((t) => isAssignedToMe(t) || t.reviewer_id === ctx.user.id)
     : rawTasks;
 
+  const collaboratorIds = new Set<string>([ctx.user.id]);
+  for (const t of scopedTasks) {
+    if (t.assignee_id) collaboratorIds.add(t.assignee_id);
+    for (const uid of t.assignee_ids ?? []) collaboratorIds.add(uid);
+  }
+
   const scopedMembers = isMemberOnly
-    ? allMembers.filter((m) => m.user_id === ctx.user.id)
+    ? allMembers.filter((m) => collaboratorIds.has(m.user_id))
     : allMembers;
 
   const memberNameMap = Object.fromEntries(
