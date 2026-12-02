@@ -2,6 +2,7 @@ import { hasOrganizationWideOwnerAccess } from "@/lib/rbac/organization-visibili
 import { readOrganizationRows } from "@/services/supabase/organization-read";
 import { subDays, format } from "date-fns";
 import { createClient } from "@/services/supabase/server";
+import { createAdminClient } from "@/services/supabase/admin";
 import { hasPermission } from "@/lib/rbac/permissions";
 import { getLocalWorkDate } from "@/utils";
 import { withReadRetry } from "@/utils/reliability";
@@ -340,11 +341,30 @@ export async function getDashboardData(
     }));
 
   const rawProjects = (projectsRes.data ?? []) as DashboardProjectRow[];
+  const authorizedTaskIds = ((tasksRes.data ?? []) as DashboardTaskRow[]).map(
+    (t) => t.id,
+  );
   const assigneesByTask = new Map<string, Set<string>>();
-  for (const row of (taskAssignmentsRes.data ?? []) as Array<{
+  const adminClient = createAdminClient();
+  let effectiveAssignments = (taskAssignmentsRes.data ?? []) as Array<{
     task_id: string;
     assigned_user_id: string;
-  }>) {
+  }>;
+  if (isMemberOnly && adminClient && authorizedTaskIds.length > 0) {
+    const collabRes = await adminClient
+      .from("task_assignments")
+      .select("task_id, assigned_user_id")
+      .eq("organization_id", ctx.organizationId)
+      .in("task_id", authorizedTaskIds)
+      .limit(1000);
+    if (collabRes.data) {
+      effectiveAssignments = collabRes.data as Array<{
+        task_id: string;
+        assigned_user_id: string;
+      }>;
+    }
+  }
+  for (const row of effectiveAssignments) {
     const tid = String(row.task_id);
     const set = assigneesByTask.get(tid) ?? new Set<string>();
     set.add(String(row.assigned_user_id));

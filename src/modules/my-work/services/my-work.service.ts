@@ -1,4 +1,5 @@
 import { createClient } from "@/services/supabase/server";
+import { createAdminClient } from "@/services/supabase/admin";
 import type { WorkspaceContext } from "@/types";
 import type {
   ChecklistCommentRecord,
@@ -132,7 +133,7 @@ export async function getMyWorkTasks(
         .eq("assigned_user_id", ctx.user.id)
         .in("task_id", taskIds)
         .order("created_at", { ascending: false }),
-      supabase
+      (createAdminClient() ?? supabase)
         .from("task_assignments")
         .select("task_id, assigned_user_id")
         .eq("organization_id", ctx.organizationId)

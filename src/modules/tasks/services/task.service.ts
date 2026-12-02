@@ -1,5 +1,6 @@
 import { readOrganizationRows } from "@/services/supabase/organization-read";
 import { createClient } from "@/services/supabase/server";
+import { createAdminClient } from "@/services/supabase/admin";
 import type { WorkspaceContext } from "@/types";
 import type {
   TaskChecklistCommentItem,
@@ -126,18 +127,43 @@ export async function getTasksPageData(
       avatarUrl: m.profiles?.avatar_url ?? null,
     }));
 
-  const assigneesByTask = new Map<string, Set<string>>();
-  for (const row of (taskAssignmentsRes.data ?? []) as Array<{
+  const rawTasks = (tasksRes.data ?? []) as TaskRecord[];
+  const authorizedTaskIds = rawTasks.map((t) => t.id);
+  let effectiveAssignments = (taskAssignmentsRes.data ?? []) as Array<{
     task_id: string;
     assigned_user_id: string;
-  }>) {
+  }>;
+  const adminClient = createAdminClient();
+  if (
+    !["owner", "admin", "project_manager", "department_manager", "account_manager"].includes(
+      ctx.role,
+    ) &&
+    adminClient &&
+    authorizedTaskIds.length > 0
+  ) {
+    const collabRes = await adminClient
+      .from("task_assignments")
+      .select("task_id, assigned_user_id")
+      .eq("organization_id", ctx.organizationId)
+      .in("task_id", authorizedTaskIds)
+      .limit(1000);
+    if (collabRes.data) {
+      effectiveAssignments = collabRes.data as Array<{
+        task_id: string;
+        assigned_user_id: string;
+      }>;
+    }
+  }
+
+  const assigneesByTask = new Map<string, Set<string>>();
+  for (const row of effectiveAssignments) {
     const tid = String(row.task_id);
     const set = assigneesByTask.get(tid) ?? new Set<string>();
     set.add(String(row.assigned_user_id));
     assigneesByTask.set(tid, set);
   }
 
-  const tasksWithAssignees = ((tasksRes.data ?? []) as TaskRecord[]).map((t) => {
+  const tasksWithAssignees = rawTasks.map((t) => {
     const set = new Set<string>(assigneesByTask.get(t.id) ?? []);
     if (t.assignee_id) set.add(t.assignee_id);
     return {

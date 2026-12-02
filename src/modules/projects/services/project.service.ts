@@ -592,18 +592,15 @@ export async function getProjectDetailData(
   const projectTaskIds = rawProjectTasks.map((t) => t.id);
   const assigneesByTaskId = new Map<string, string[]>();
   if (projectTaskIds.length > 0) {
-    const taskAssignRes = await readOrganizationRows(
-      ctx,
-      supabase
-        .from("task_assignments")
-        .select("task_id, user_id")
-        .eq("organization_id", ctx.organizationId)
-        .in("task_id", projectTaskIds)
-        .limit(1000),
-    );
+    const taskAssignRes = await (createAdminClient() ?? supabase)
+      .from("task_assignments")
+      .select("task_id, assigned_user_id")
+      .eq("organization_id", ctx.organizationId)
+      .in("task_id", projectTaskIds)
+      .limit(1000);
     for (const row of taskAssignRes.data ?? []) {
       const tid = String(row.task_id);
-      const uid = String(row.user_id);
+      const uid = String(row.assigned_user_id);
       const list = assigneesByTaskId.get(tid) ?? [];
       if (!list.includes(uid)) list.push(uid);
       assigneesByTaskId.set(tid, list);
