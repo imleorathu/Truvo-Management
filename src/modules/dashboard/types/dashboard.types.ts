@@ -5,8 +5,10 @@ export type DateRangePreset =
   | "yesterday"
   | "last_7_days"
   | "last_30_days"
+  | "last_90_days"
   | "this_month"
   | "last_month"
+  | "this_year"
   | "custom";
 
 export type DashboardKpiKey =
@@ -77,6 +79,7 @@ export type DashboardMemberRow = {
   user_id: string;
   role: string;
   full_name: string;
+  avatar_url?: string | null;
   department_id: string | null;
   department_name: string | null;
   weekly_capacity_hours: number | null;
@@ -127,6 +130,7 @@ export type DashboardActivityRow = {
   id: string;
   actor_id: string | null;
   actor_name: string;
+  actor_avatar_url?: string | null;
   action: string;
   entity_type: string | null;
   entity_id: string | null;
@@ -146,6 +150,20 @@ export type DashboardFinanceInvoiceRow = {
   client_name: string;
 };
 
+export type DashboardFinanceSeriesPoint = {
+  period: string;
+  label: string;
+  revenue: number;
+  expenses: number;
+};
+
+export type DashboardInvoiceStatusBucket = {
+  status: string;
+  label: string;
+  count: number;
+  amount: number;
+};
+
 export type DashboardFinanceSummary = {
   totalBilled: number;
   totalCollected: number;
@@ -157,6 +175,8 @@ export type DashboardFinanceSummary = {
   activeRetainerCount: number;
   netMargin: number;
   recentInvoices: DashboardFinanceInvoiceRow[];
+  financeSeries?: DashboardFinanceSeriesPoint[];
+  invoiceStatusBreakdown?: DashboardInvoiceStatusBucket[];
 };
 
 export type DashboardPayload = {

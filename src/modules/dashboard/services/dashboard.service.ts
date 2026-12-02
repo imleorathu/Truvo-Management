@@ -27,6 +27,7 @@ type MemberJoin = {
   role: string;
   profiles: {
     full_name: string | null;
+    avatar_url?: string | null;
     department_id: string | null;
     weekly_capacity_hours: number | null;
     availability_status: string | null;
@@ -41,7 +42,7 @@ type ActivityJoin = {
   entity_id: string | null;
   summary: string | null;
   created_at: string;
-  profiles: { full_name: string | null } | null;
+  profiles: { full_name: string | null; avatar_url?: string | null } | null;
 };
 
 export function resolveRoleTier(role: string): DashboardRoleTier {
@@ -59,7 +60,7 @@ export async function getDashboardData(
 ): Promise<DashboardPayload> {
   const supabase = await createClient();
   const todayIso = getLocalWorkDate();
-  const sixtyDaysAgoIso = format(subDays(new Date(), 62), "yyyy-MM-dd");
+  const lookbackStartIso = format(subDays(new Date(), 366), "yyyy-MM-dd");
   const roleTier = resolveRoleTier(ctx.role);
   const isMemberOnly = roleTier === "team_member";
   const canViewFinance = hasPermission(ctx.permissions, "finance.view");
@@ -133,7 +134,7 @@ export async function getDashboardData(
         supabase
           .from("memberships")
           .select(
-            "user_id, role, department_id, profiles(full_name, department_id, weekly_capacity_hours, availability_status)"
+            "user_id, role, department_id, profiles(full_name, avatar_url, department_id, weekly_capacity_hours, availability_status)"
           )
           .eq("organization_id", ctx.organizationId),
         (() => {
@@ -143,9 +144,9 @@ export async function getDashboardData(
               "id, user_id, work_date, clock_in_at, clock_out_at, worked_minutes, status, is_late, approval_status"
             )
             .eq("organization_id", ctx.organizationId)
-            .gte("work_date", sixtyDaysAgoIso)
+            .gte("work_date", lookbackStartIso)
             .order("work_date", { ascending: false })
-            .limit(600);
+            .limit(800);
           return isMemberOnly ? q.eq("user_id", ctx.user.id) : q;
         })(),
         (() => {
@@ -154,7 +155,7 @@ export async function getDashboardData(
             .select("id, user_id, start_date, end_date, status")
             .eq("organization_id", ctx.organizationId)
             .eq("status", "approved")
-            .gte("end_date", sixtyDaysAgoIso)
+            .gte("end_date", lookbackStartIso)
             .limit(200);
           return isMemberOnly ? q.eq("user_id", ctx.user.id) : q;
         })(),
@@ -165,9 +166,9 @@ export async function getDashboardData(
               "id, user_id, project_id, task_id, description, duration_minutes, billable, work_date, approval_status"
             )
             .eq("organization_id", ctx.organizationId)
-            .gte("work_date", sixtyDaysAgoIso)
+            .gte("work_date", lookbackStartIso)
             .order("work_date", { ascending: false })
-            .limit(500);
+            .limit(800);
           return isMemberOnly ? q.eq("user_id", ctx.user.id) : q;
         })(),
         !isMemberOnly
@@ -181,7 +182,7 @@ export async function getDashboardData(
           ? supabase
               .from("activity_logs")
               .select(
-                "id, actor_id, action, entity_type, entity_id, summary, created_at, profiles(full_name)"
+                "id, actor_id, action, entity_type, entity_id, summary, created_at, profiles(full_name, avatar_url)"
               )
               .eq("organization_id", ctx.organizationId)
               .order("created_at", { ascending: false })
@@ -190,24 +191,24 @@ export async function getDashboardData(
         canViewFinance
           ? supabase
               .from("invoices")
-              .select("id, invoice_number, amount, currency, status, due_date, clients(name)")
+              .select("id, invoice_number, amount, currency, status, due_date, issued_at, created_at, clients(name)")
               .eq("organization_id", ctx.organizationId)
               .order("created_at", { ascending: false })
-              .limit(100)
+              .limit(200)
           : emptyList,
         canViewFinance
           ? supabase
               .from("payments")
-              .select("amount")
+              .select("amount, paid_at, created_at")
               .eq("organization_id", ctx.organizationId)
-              .limit(200)
+              .limit(300)
           : emptyList,
         canViewFinance
           ? supabase
               .from("expenses")
-              .select("amount")
+              .select("amount, incurred_on, created_at")
               .eq("organization_id", ctx.organizationId)
-              .limit(200)
+              .limit(300)
           : emptyList,
         canViewFinance
           ? supabase
@@ -231,6 +232,7 @@ export async function getDashboardData(
       user_id: m.user_id,
       role: m.role,
       full_name: m.profiles?.full_name ?? "Team member",
+      avatar_url: m.profiles?.avatar_url ?? null,
       department_id: m.department_id ?? null,
       department_name: m.department_id
         ? deptMap[m.department_id] ?? null
@@ -274,6 +276,10 @@ export async function getDashboardData(
     allMembers.map((m) => [m.user_id, m.full_name])
   );
 
+  const memberAvatarMap = Object.fromEntries(
+    allMembers.map((m) => [m.user_id, m.avatar_url ?? null])
+  );
+
   const activities: DashboardActivityRow[] = (
     (activitiesRes.data ?? []) as unknown as ActivityJoin[]
   ).map((a) => ({
@@ -283,6 +289,10 @@ export async function getDashboardData(
       a.profiles?.full_name ??
       (a.actor_id ? memberNameMap[a.actor_id] : null) ??
       "System",
+    actor_avatar_url:
+      a.profiles?.avatar_url ??
+      (a.actor_id ? memberAvatarMap[a.actor_id] : null) ??
+      null,
     action: a.action,
     entity_type: a.entity_type,
     entity_id: a.entity_id,
@@ -300,28 +310,27 @@ export async function getDashboardData(
       currency: string | null;
       status: string | null;
       due_date: string | null;
+      issued_at?: string | null;
+      created_at?: string | null;
       clients: { name?: string } | null;
     };
-    type AmtRow = { amount: number | null };
+    type PayRow = { amount: number | null; paid_at?: string | null; created_at?: string | null };
+    type ExpRow = { amount: number | null; incurred_on?: string | null; created_at?: string | null };
     type RetRow = {
       monthly_fee: number | null;
       additional_charges: number | null;
       status: string | null;
     };
     const invoices = (invRes.data ?? []) as unknown as InvRow[];
+    const payments = (payRes.data ?? []) as unknown as PayRow[];
+    const expenses = (expRes.data ?? []) as unknown as ExpRow[];
     const totalBilled = invoices.reduce((s, i) => s + Number(i.amount ?? 0), 0);
-    const totalCollected = ((payRes.data ?? []) as unknown as AmtRow[]).reduce(
-      (s, p) => s + Number(p.amount ?? 0),
-      0
-    );
+    const totalCollected = payments.reduce((s, p) => s + Number(p.amount ?? 0), 0);
     const paidInvoiceCount = invoices.filter((i) => i.status === "paid").length;
     const pendingInvoiceCount = invoices.filter(
-      (i) => i.status !== "paid" && i.status !== "cancelled"
+      (i) => i.status !== "paid" && i.status !== "cancelled" && i.status !== "void"
     ).length;
-    const totalExpenses = ((expRes.data ?? []) as unknown as AmtRow[]).reduce(
-      (s, e) => s + Number(e.amount ?? 0),
-      0
-    );
+    const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount ?? 0), 0);
     const activeRetainers = ((retRes.data ?? []) as unknown as RetRow[]).filter(
       (r) => r.status === "active"
     );
@@ -329,6 +338,52 @@ export async function getDashboardData(
       (s, r) => s + Number(r.monthly_fee ?? 0) + Number(r.additional_charges ?? 0),
       0
     );
+
+    // Aggregate real revenue vs expenses by YYYY-MM month
+    const monthBuckets = new Map<string, { revenue: number; expenses: number }>();
+    const addToMonth = (iso: string | null | undefined, field: "revenue" | "expenses", amt: number) => {
+      const key = (iso ?? "").slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(key)) return;
+      const cur = monthBuckets.get(key) ?? { revenue: 0, expenses: 0 };
+      cur[field] += amt;
+      monthBuckets.set(key, cur);
+    };
+    for (const p of payments) addToMonth(p.paid_at ?? p.created_at, "revenue", Number(p.amount ?? 0));
+    if (payments.length === 0) {
+      for (const inv of invoices) {
+        if (inv.status === "paid") addToMonth(inv.issued_at ?? inv.created_at, "revenue", Number(inv.amount ?? 0));
+      }
+    }
+    for (const e of expenses) addToMonth(e.incurred_on ?? e.created_at, "expenses", Number(e.amount ?? 0));
+    const financeSeries = Array.from(monthBuckets.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-12)
+      .map(([period, vals]) => {
+        const [yr, mo] = period.split("-").map(Number);
+        const dt = new Date(Date.UTC(yr, (mo || 1) - 1, 1));
+        return {
+          period,
+          label: format(dt, "MMM yy"),
+          revenue: Math.round(vals.revenue),
+          expenses: Math.round(vals.expenses),
+        };
+      });
+
+    // Aggregate invoice status distribution
+    const statusMap = new Map<string, { count: number; amount: number }>();
+    for (const inv of invoices) {
+      const st = String(inv.status ?? "draft");
+      const cur = statusMap.get(st) ?? { count: 0, amount: 0 };
+      cur.count += 1;
+      cur.amount += Number(inv.amount ?? 0);
+      statusMap.set(st, cur);
+    }
+    const invoiceStatusBreakdown = Array.from(statusMap.entries()).map(([status, v]) => ({
+      status,
+      label: status.replaceAll("_", " ").replace(/^\w/, (c) => c.toUpperCase()),
+      count: v.count,
+      amount: Math.round(v.amount),
+    }));
 
     finance = {
       totalBilled,
@@ -340,7 +395,7 @@ export async function getDashboardData(
       activeRetainerMrr,
       activeRetainerCount: activeRetainers.length,
       netMargin: totalCollected - totalExpenses,
-      recentInvoices: invoices.slice(0, 5).map((inv) => ({
+      recentInvoices: invoices.slice(0, 8).map((inv) => ({
         id: String(inv.id),
         invoice_number: String(inv.invoice_number ?? "INV"),
         amount: Number(inv.amount ?? 0),
@@ -350,6 +405,8 @@ export async function getDashboardData(
         client_name:
           (inv.clients as { name?: string } | null)?.name ?? "Client",
       })),
+      financeSeries,
+      invoiceStatusBreakdown,
     };
   }
 

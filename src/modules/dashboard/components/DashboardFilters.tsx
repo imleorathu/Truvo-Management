@@ -34,8 +34,10 @@ const PRESETS: { value: DateRangePreset; label: string }[] = [
   { value: "yesterday", label: "Yesterday" },
   { value: "last_7_days", label: "Last 7 days" },
   { value: "last_30_days", label: "Last 30 days" },
+  { value: "last_90_days", label: "Last 90 days" },
   { value: "this_month", label: "This month" },
   { value: "last_month", label: "Last month" },
+  { value: "this_year", label: "This year" },
   { value: "custom", label: "Custom range" },
 ];
 

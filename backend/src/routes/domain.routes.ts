@@ -551,6 +551,108 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
     }
   );
 
+  // 8b. Dashboard Analytics Aggregations (Role-scoped Oracle SQL GROUP BY queries)
+  app.get("/api/v1/dashboard/analytics", { preHandler: [requireAuth] }, async (request) => {
+    const { role, organizationId, userId } = request.auth!;
+    const daysRaw = Number((request.query as { days?: string })?.days ?? 30);
+    const days = Number.isFinite(daysRaw) ? Math.max(1, Math.min(365, Math.round(daysRaw))) : 30;
+    const isClient = role === "client";
+    const isLeader = isProjectLeaderRole(role);
+    const showFinance = canViewFinanceRole(role);
+
+    if (isClient) {
+      const [projectStatus, deliverables] = await Promise.all([
+        queryRows(
+          `SELECT p.status, COUNT(*) AS total
+             FROM projects p
+             JOIN client_users cu ON cu.client_id = p.client_id AND cu.organization_id = p.organization_id
+            WHERE p.organization_id = :organizationId AND cu.user_id = :userId AND p.client_visible = 1
+            GROUP BY p.status`,
+          { organizationId, userId }
+        ),
+        queryRows(
+          `SELECT t.status, COUNT(*) AS total
+             FROM tasks t
+             JOIN projects p ON p.id = t.project_id AND p.organization_id = t.organization_id
+             JOIN client_users cu ON cu.client_id = p.client_id AND cu.organization_id = p.organization_id
+            WHERE t.organization_id = :organizationId AND cu.user_id = :userId AND t.client_visible = 1
+            GROUP BY t.status`,
+          { organizationId, userId }
+        ),
+      ]);
+      return { role, days, projectStatus, deliverables, finance: null };
+    }
+
+    const [projectStatus, taskDaily, workload, attendanceDaily, financeSummary] = await Promise.all([
+      queryRows(
+        `SELECT status, COUNT(*) AS total
+           FROM projects
+          WHERE organization_id = :organizationId
+          GROUP BY status`,
+        { organizationId }
+      ),
+      queryRows(
+        `SELECT TO_CHAR(TRUNC(updated_at), 'YYYY-MM-DD') AS day,
+                COUNT(*) AS created_or_updated,
+                SUM(CASE WHEN status = 'done' OR status = 'completed' THEN 1 ELSE 0 END) AS completed
+           FROM tasks
+          WHERE organization_id = :organizationId
+            AND updated_at >= SYSTIMESTAMP - NUMTODSINTERVAL(:days, 'DAY')
+            AND (:isLeader = 1 OR assignee_id = :userId)
+          GROUP BY TRUNC(updated_at)
+          ORDER BY TRUNC(updated_at) ASC`,
+        { organizationId, days, isLeader: isLeader ? 1 : 0, userId }
+      ),
+      isLeader
+        ? queryRows(
+            `SELECT t.assignee_id AS user_id,
+                    p.full_name,
+                    COUNT(*) AS assigned_tasks,
+                    SUM(CASE WHEN t.status IN ('done', 'completed') THEN 1 ELSE 0 END) AS completed_tasks,
+                    SUM(CASE WHEN t.status NOT IN ('done', 'completed') AND t.due_date < TRUNC(SYSDATE) THEN 1 ELSE 0 END) AS overdue_tasks
+               FROM tasks t
+               LEFT JOIN profiles p ON p.id = t.assignee_id
+              WHERE t.organization_id = :organizationId AND t.assignee_id IS NOT NULL
+              GROUP BY t.assignee_id, p.full_name
+              ORDER BY assigned_tasks DESC
+              FETCH FIRST 12 ROWS ONLY`,
+            { organizationId }
+          )
+        : Promise.resolve([]),
+      queryRows(
+        `SELECT TO_CHAR(work_date, 'YYYY-MM-DD') AS day,
+                COUNT(*) AS present_count,
+                NVL(SUM(total_minutes), 0) AS total_minutes
+           FROM attendance_records
+          WHERE organization_id = :organizationId
+            AND work_date >= TRUNC(SYSDATE) - :days
+            AND (:isLeader = 1 OR user_id = :userId)
+          GROUP BY work_date
+          ORDER BY work_date ASC`,
+        { organizationId, days, isLeader: isLeader ? 1 : 0, userId }
+      ),
+      showFinance
+        ? queryRows(
+            `SELECT NVL(SUM(budget), 0) AS total_budget,
+                    NVL(SUM(spent), 0) AS total_spent
+               FROM projects
+              WHERE organization_id = :organizationId`,
+            { organizationId }
+          )
+        : Promise.resolve([]),
+    ]);
+
+    return {
+      role,
+      days,
+      projectStatus,
+      taskDaily,
+      workload,
+      attendanceDaily,
+      finance: showFinance ? (financeSummary[0] ?? null) : null,
+    };
+  });
+
   // 9. Notifications
   app.get("/api/v1/notifications", { preHandler: [requireAuth] }, async (request) => {
     const rows = await queryRows(

@@ -27,19 +27,30 @@ import { FinanceSummaryWidget } from "./FinanceSummaryWidget";
 import { MyWorkSummaryWidget } from "./MyWorkSummaryWidget";
 import { LeaveSummaryWidget } from "./LeaveSummaryWidget";
 import { ClientPortfolioWidget } from "./ClientPortfolioWidget";
+import { DashboardDataTable } from "./DashboardDataTable";
 import type { DashboardPayload } from "../types/dashboard.types";
 
-const DashboardTrendChart = dynamic(
-  () => import("./DashboardTrendChart").then((m) => m.DashboardTrendChart),
+const AnalyticsChartsSection = dynamic(
+  () =>
+    import("./charts/AnalyticsChartsSection").then(
+      (m) => m.AnalyticsChartsSection
+    ),
   {
     loading: () => (
       <div
-        className="h-[310px] animate-pulse rounded-[14px] border border-line bg-surface p-5"
+        role="status"
         aria-busy="true"
-        aria-label="Loading trend chart"
+        aria-label="Loading analytics charts"
+        className="grid gap-4 lg:grid-cols-12"
       >
-        <div className="h-4 w-40 rounded bg-surface-muted" />
-        <div className="mt-6 h-52 w-full rounded-[10px] bg-surface-muted/60" />
+        <div className="h-[310px] animate-pulse rounded-[14px] border border-line bg-surface p-5 lg:col-span-8">
+          <div className="h-4 w-48 rounded bg-surface-muted" />
+          <div className="mt-6 h-52 w-full rounded-[10px] bg-surface-muted/60" />
+        </div>
+        <div className="h-[310px] animate-pulse rounded-[14px] border border-line bg-surface p-5 lg:col-span-4">
+          <div className="h-4 w-36 rounded bg-surface-muted" />
+          <div className="mt-6 h-52 w-full rounded-[10px] bg-surface-muted/60" />
+        </div>
       </div>
     ),
   }
@@ -152,7 +163,20 @@ export function RoleBasedDashboard({
         <DashboardEmptyState onPreviewSample={() => setShowSample(true)} />
       )}
 
-      {/* 3A. Financial Head Priority Business & Finance Widget */}
+      {/* 3A. Studio Admin Interactive Analytics Charts (Lazy-loaded, Permission-Scoped) */}
+      <AnalyticsChartsSection
+        payload={payload}
+        metrics={metrics}
+        showProjectStatus={enabledSet.has("projectHealth")}
+        showTeamWorkload={enabledSet.has("teamWorkload")}
+        showAttendanceHours={enabledSet.has("workLogOverview") || enabledSet.has("attendanceOverview")}
+        showClientPerformance={hasPermission(permissions, "clients.view") && payload.clients.length > 0}
+        showFinanceCharts={enabledSet.has("financeSummary")}
+        financePriority={showFinanceFirst}
+        isRefreshing={isRefreshing}
+      />
+
+      {/* 3B. Financial Head Priority Business & Finance Summary */}
       {showFinanceFirst && <FinanceSummaryWidget finance={payload.finance} />}
 
       {/* 3B. Primary Monitor Grid (My Work / Client Portfolio / Attention + Project Health) */}
@@ -205,38 +229,26 @@ export function RoleBasedDashboard({
         <LeaveSummaryWidget leaves={payload.leaves} memberMap={memberMap} />
       )}
 
-      {/* 4. Closer Look & Action: Task Monitoring + Interactive Trend Chart */}
-      {(enabledSet.has("taskMonitoring") || enabledSet.has("trendChart")) && (
-        <section
-          aria-label="Tasks and operational trend"
-          className="grid gap-4 lg:grid-cols-12"
-        >
-          {enabledSet.has("taskMonitoring") && (
-            <div className="lg:col-span-6">
-              <TaskMonitoringPanel
-                buckets={metrics.filteredTasks}
-                activeTab={filters.taskTab}
-                onTabChange={setTaskTab}
-                projectMap={projectMap}
-                memberMap={memberMap}
-                isSample={payload.isSample}
-              />
-            </div>
-          )}
-          {enabledSet.has("trendChart") && (
-            <div className="lg:col-span-6">
-              <DashboardTrendChart
-                title={metrics.trend.title}
-                unit={metrics.trend.unit}
-                totalCurrent={metrics.trend.totalCurrent}
-                totalPrevious={metrics.trend.totalPrevious}
-                points={metrics.trend.points}
-                windowInfo={metrics.window}
-              />
-            </div>
-          )}
+      {/* 4. Closer Look & Action: Task Monitoring + Interactive Studio Admin Data Table */}
+      {enabledSet.has("taskMonitoring") && (
+        <section aria-label="Tasks monitoring">
+          <TaskMonitoringPanel
+            buckets={metrics.filteredTasks}
+            activeTab={filters.taskTab}
+            onTabChange={setTaskTab}
+            projectMap={projectMap}
+            memberMap={memberMap}
+            isSample={payload.isSample}
+          />
         </section>
       )}
+
+      {/* 4B. Studio Admin Interactive Projects, Tasks, Deadlines & Team Data Table */}
+      <DashboardDataTable
+        payload={payload}
+        metrics={metrics}
+        showTeamTab={enabledSet.has("teamWorkload")}
+      />
 
       {/* 5. Owner Business & Finance Overview */}
       {showFinanceSecondary && <FinanceSummaryWidget finance={payload.finance} />}

@@ -119,6 +119,41 @@ export function resolveDateWindow(
     };
   }
 
+  if (preset === "last_90_days") {
+    const start = subDays(today, 89);
+    const prevEnd = subDays(start, 1);
+    const prevStart = subDays(prevEnd, 89);
+    return {
+      preset,
+      startIso: toIso(start),
+      endIso: todayIso,
+      prevStartIso: toIso(prevStart),
+      prevEndIso: toIso(prevEnd),
+      dayCount: 90,
+      isPartial: false,
+      label: "Last 90 days",
+      baselineLabel: "prior 90d",
+    };
+  }
+
+  if (preset === "this_year") {
+    const start = new Date(today.getFullYear(), 0, 1);
+    const elapsedDays = Math.max(1, differenceInCalendarDays(today, start) + 1);
+    const prevStart = new Date(today.getFullYear() - 1, 0, 1);
+    const prevEnd = new Date(prevStart.getTime() + (elapsedDays - 1) * 86400000);
+    return {
+      preset,
+      startIso: toIso(start),
+      endIso: todayIso,
+      prevStartIso: toIso(prevStart),
+      prevEndIso: toIso(prevEnd),
+      dayCount: elapsedDays,
+      isPartial: true,
+      label: `Year ${today.getFullYear()}`,
+      baselineLabel: `YTD ${today.getFullYear() - 1}`,
+    };
+  }
+
   if (preset === "this_month") {
     const start = startOfMonth(today);
     const elapsedDays = Math.max(1, differenceInCalendarDays(today, start) + 1);
