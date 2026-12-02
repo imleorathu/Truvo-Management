@@ -6,7 +6,6 @@ import { DefaultChatTransport } from "ai";
 import { AssistantRuntimeProvider } from "@assistant-ui/react";
 import { useAISDKRuntime } from "@assistant-ui/react-ai-sdk";
 import {
-  Bot,
   Check,
   Loader2,
   Menu,
@@ -14,12 +13,12 @@ import {
   Pencil,
   Plus,
   Search,
-  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDateInTz } from "@/utils";
+import { EdithAvatar } from "./EdithAvatar";
 import { TruvoThread } from "./TruvoThread";
 import type { SuggestedPrompt } from "../services/assistant-context.server";
 
@@ -83,17 +82,11 @@ function formatErrorMessage(err: Error | undefined): string | null {
 export function AssistantWorkspace({
   initialConversations,
   suggestedPrompts,
-  userName,
   userRole,
-  geminiConfigured,
-  modelLabel,
 }: {
   initialConversations: ConversationSummary[];
   suggestedPrompts: SuggestedPrompt[];
-  userName: string;
   userRole: string;
-  geminiConfigured: boolean;
-  modelLabel: string;
 }) {
   const [conversations, setConversations] =
     useState<ConversationSummary[]>(initialConversations);
@@ -432,7 +425,7 @@ export function AssistantWorkspace({
       {/* Main Chat Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3 sm:px-5">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
@@ -441,20 +434,18 @@ export function AssistantWorkspace({
             >
               <Menu size={16} />
             </button>
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-brand/25 bg-brand/10 text-brand">
-              <Bot size={16} strokeWidth={1.6} />
-            </div>
+            <EdithAvatar />
             <div className="min-w-0">
-              <div className="truncate text-[14px] font-medium text-ink">
-                {activeConversation?.title ?? "New Conversation"}
-              </div>
-              <div className="flex items-center gap-2 text-[11.5px] text-muted">
-                <span className="capitalize">{userRole.replaceAll("_", " ")} scope</span>
-                <span>·</span>
-                <span className="inline-flex items-center gap-1">
-                  <Sparkles size={11} className="text-brand" />
-                  {geminiConfigured ? modelLabel : "Live Workspace Snapshot"}
+              <div className="flex items-center gap-2">
+                <span className="text-[15px] font-semibold tracking-tight text-ink">
+                  EDITH
                 </span>
+                <span className="rounded-full border border-line bg-surface-muted px-2 py-0.5 text-[10.5px] font-medium capitalize text-secondary">
+                  {userRole.replaceAll("_", " ")} scope
+                </span>
+              </div>
+              <div className="truncate text-[12px] text-muted">
+                {activeConversation?.title ?? "Your intelligent TRUVO assistant."}
               </div>
             </div>
           </div>
@@ -472,15 +463,15 @@ export function AssistantWorkspace({
         {loadingConversation ? (
           <div
             role="status"
-            className="flex flex-1 items-center justify-center gap-2 text-[13px] text-muted"
+            className="flex flex-1 items-center justify-center gap-3 text-[13px] text-muted"
           >
+            <EdithAvatar />
             <Loader2 size={16} className="animate-spin text-brand" />
             <span>Loading conversation...</span>
           </div>
         ) : (
           <AssistantRuntimeProvider runtime={runtime}>
             <TruvoThread
-              userName={userName}
               suggestedPrompts={suggestedPrompts}
               chatError={formatErrorMessage(chat.error)}
               onRetry={() => void chat.regenerate()}

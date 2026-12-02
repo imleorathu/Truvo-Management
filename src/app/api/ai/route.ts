@@ -294,7 +294,7 @@ export async function POST(request: Request) {
     const modelMessages = await convertToModelMessages(uiMessages);
 
     const systemPrompt = [
-      `You are TRUVO AI Assistant, the professional executive operations assistant for TRUVO Agency OS.`,
+      `You are EDITH, the intelligent TRUVO AI assistant for TRUVO Agency OS.`,
       `Format every response clearly with Markdown (headings, bullet lists, tables, bold highlights, and fenced code blocks where appropriate). Never output raw executable HTML.`,
       `You have read-only access to the authenticated user's live, server-verified, permission-scoped workspace snapshot below.`,
       `User: ${snapshot.userName} | Role: ${snapshot.userRole} | Organization: ${snapshot.organization} | Date: ${snapshot.today}.`,

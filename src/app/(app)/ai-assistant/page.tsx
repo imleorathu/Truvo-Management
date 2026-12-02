@@ -8,7 +8,7 @@ import { AssistantWorkspaceLoader } from "@/modules/ai/components/AssistantWorks
 import type { ConversationSummary } from "@/modules/ai/components/AssistantWorkspace";
 
 export const metadata: Metadata = {
-  title: "AI Assistant · TRUVO Workspace",
+  title: "EDITH · TRUVO Workspace",
 };
 
 export default async function AiAssistantPage() {
@@ -25,24 +25,17 @@ export default async function AiAssistantPage() {
     .limit(50);
 
   const suggestedPrompts = getRoleSuggestedPrompts(ctx.role, ctx.permissions);
-  const geminiConfigured = Boolean(
-    (process.env.GOOGLE_GENERATIVE_AI_API_KEY ?? process.env.GEMINI_API_KEY ?? "").trim()
-  );
-  const modelLabel = (process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite").trim();
 
   return (
     <div className="space-y-4">
       <PageHeading
-        title="AI Assistant"
-        description="TRUVO operational intelligence powered by Google Gemini and assistant-ui."
+        title="EDITH"
+        description="Your intelligent TRUVO assistant."
       />
       <AssistantWorkspaceLoader
         initialConversations={(conversations ?? []) as ConversationSummary[]}
         suggestedPrompts={suggestedPrompts}
-        userName={ctx.user.fullName || ctx.user.email || ""}
         userRole={ctx.role}
-        geminiConfigured={geminiConfigured}
-        modelLabel={modelLabel}
       />
     </div>
   );

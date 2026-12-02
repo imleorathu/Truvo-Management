@@ -7,12 +7,12 @@ import {
   ErrorPrimitive,
   MessagePrimitive,
   ThreadPrimitive,
+  useAuiState,
 } from "@assistant-ui/react";
 import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
-  Bot,
   Check,
   Copy,
   Loader2,
@@ -21,16 +21,30 @@ import {
   Square,
   User,
 } from "lucide-react";
+import { EdithAvatar } from "./EdithAvatar";
 import { MarkdownText } from "./MarkdownText";
 import type { SuggestedPrompt } from "../services/assistant-context.server";
 
+function MessageTimestamp() {
+  const createdAt = useAuiState((s) => s.message.createdAt);
+  if (!createdAt) return null;
+  const date = createdAt instanceof Date ? createdAt : new Date(createdAt);
+  if (Number.isNaN(date.getTime())) return null;
+  const label = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return <span className="text-[11px] text-muted tabular-nums">{label}</span>;
+}
+
 function AssistantMessage() {
   return (
-    <MessagePrimitive.Root className="group mx-auto flex w-full max-w-3xl gap-3 py-3">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-line bg-surface-muted text-ink mt-0.5">
-        <Bot size={15} strokeWidth={1.6} className="text-brand" />
-      </div>
-      <div className="min-w-0 flex-1 space-y-2">
+    <MessagePrimitive.Root className="group mx-auto flex w-full max-w-3xl items-start gap-3 py-3">
+      <EdithAvatar className="mt-0.5" />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="flex items-center gap-2">
+          <span className="text-[12.5px] font-semibold tracking-tight text-ink">
+            EDITH
+          </span>
+          <MessageTimestamp />
+        </div>
         <div className="rounded-[14px] border border-line bg-surface px-4 py-3 shadow-sm">
           <MessagePrimitive.Parts
             components={{
@@ -73,7 +87,7 @@ function AssistantMessage() {
               aria-label="Regenerate response"
             >
               <RefreshCw size={12} />
-              <span>Regenerate</span>
+              <span>Retry</span>
             </button>
           </ActionBarPrimitive.Reload>
         </ActionBarPrimitive.Root>
@@ -85,8 +99,8 @@ function AssistantMessage() {
 function UserMessage() {
   return (
     <MessagePrimitive.Root className="group mx-auto flex w-full max-w-3xl flex-row-reverse items-start gap-3 py-3">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[#080808] text-[#F4F4F2] dark:bg-[#F4F4F2] dark:text-[#080808] mt-0.5">
-        <User size={15} strokeWidth={1.6} />
+      <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#080808] text-[#F4F4F2] dark:bg-[#F4F4F2] dark:text-[#080808]">
+        <User size={16} strokeWidth={1.6} />
       </div>
       <div className="flex max-w-[82%] flex-col items-end gap-1.5">
         <div className="rounded-[14px] bg-[#080808] px-4 py-2.5 text-[13.5px] leading-6 text-[#F4F4F2] dark:bg-[#F4F4F2] dark:text-[#080808] break-words whitespace-pre-wrap">
@@ -145,12 +159,10 @@ function EditComposer() {
 }
 
 export function TruvoThread({
-  userName,
   suggestedPrompts,
   chatError,
   onRetry,
 }: {
-  userName: string;
   suggestedPrompts: SuggestedPrompt[];
   chatError: string | null;
   onRetry: () => void;
@@ -160,14 +172,15 @@ export function TruvoThread({
       <ThreadPrimitive.Viewport className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
         <ThreadPrimitive.Empty>
           <div className="mx-auto flex max-w-2xl flex-col items-center justify-center py-8 text-center sm:py-12">
-            <div className="flex h-12 w-12 items-center justify-center rounded-[14px] border border-brand/25 bg-brand/10 text-brand">
-              <Bot size={24} strokeWidth={1.6} />
-            </div>
-            <h2 className="mt-4 text-[20px] font-medium tracking-tight text-ink sm:text-[22px]">
-              Hello{userName ? `, ${userName.split(" ")[0]}` : ""}! I&apos;m your TRUVO AI Assistant.
+            <EdithAvatar />
+            <h2 className="mt-4 text-[22px] font-semibold tracking-tight text-ink sm:text-[24px]">
+              EDITH
             </h2>
-            <p className="mt-1.5 max-w-md text-[13.5px] text-secondary">
-              How can I help you today? I can summarize projects, organize tasks, draft plans, and answer questions scoped to your role.
+            <p className="mt-1 text-[13px] font-medium text-secondary">
+              Your intelligent TRUVO assistant.
+            </p>
+            <p className="mt-2 max-w-md text-[14px] text-ink">
+              &ldquo;Hello! I&apos;m EDITH. How can I help you today?&rdquo;
             </p>
 
             <div className="mt-7 grid w-full gap-2.5 text-left sm:grid-cols-2">
@@ -210,9 +223,13 @@ export function TruvoThread({
         />
 
         <AuiIf condition={(s) => s.thread.isRunning}>
-          <div className="mx-auto flex w-full max-w-3xl items-center gap-2 py-2 pl-11 text-[12px] text-muted">
-            <Loader2 size={13} className="animate-spin text-brand" />
-            <span>TRUVO AI is generating a response...</span>
+          <div className="mx-auto flex w-full max-w-3xl items-center gap-3 py-3 text-[12.5px] text-muted">
+            <EdithAvatar />
+            <div className="flex items-center gap-2">
+              <span className="font-medium text-ink">EDITH</span>
+              <Loader2 size={13} className="animate-spin text-brand" />
+              <span>is generating a response...</span>
+            </div>
           </div>
         </AuiIf>
 
@@ -221,11 +238,17 @@ export function TruvoThread({
             role="alert"
             className="mx-auto my-3 flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 rounded-[12px] border border-red-500/30 bg-red-500/10 px-4 py-3 text-[13px] text-red-600 dark:text-red-400"
           >
-            <span>{chatError}</span>
+            <div className="flex items-center gap-3 min-w-0">
+              <EdithAvatar />
+              <div className="min-w-0">
+                <div className="text-[12px] font-semibold text-ink">EDITH</div>
+                <div>{chatError}</div>
+              </div>
+            </div>
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex items-center gap-1.5 rounded-[8px] border border-red-500/40 bg-surface px-3 py-1 text-[12px] font-medium text-ink hover:bg-surface-muted"
+              className="inline-flex items-center gap-1.5 rounded-[8px] border border-red-500/40 bg-surface px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-surface-muted"
             >
               <RefreshCw size={12} />
               Retry
@@ -249,8 +272,8 @@ export function TruvoThread({
           <ComposerPrimitive.Input
             rows={1}
             autoFocus
-            placeholder="Ask TRUVO AI about projects, tasks, workload, or plans..."
-            aria-label="Message TRUVO AI Assistant"
+            placeholder="Message EDITH about projects, tasks, workload, or plans..."
+            aria-label="Message EDITH"
             className="max-h-40 min-h-[38px] flex-1 resize-none bg-transparent px-2.5 py-2 text-[13.5px] leading-5 text-ink outline-none placeholder:text-muted"
           />
 
@@ -281,7 +304,7 @@ export function TruvoThread({
           </AuiIf>
         </ComposerPrimitive.Root>
         <p className="mx-auto mt-2 max-w-3xl text-center text-[11px] text-muted">
-          Scoped to your TRUVO role permissions · Read-only workspace context · Never mutates records without confirmation
+          EDITH · Scoped to your TRUVO role permissions · Read-only workspace context · Never mutates records without confirmation
         </p>
       </div>
     </ThreadPrimitive.Root>
