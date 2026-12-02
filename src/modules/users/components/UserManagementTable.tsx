@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { AlertTriangle, Search, Trash2, Users, X } from "lucide-react";
 import { toast } from "sonner";
-import { Button, Card, FieldLabel, Input, ParticleButton, StatusPill } from "@/components/ui";
+import { Button, Card, FieldLabel, Input, ParticleButton, StatusPill, UserAvatar } from "@/components/ui";
 import { formatDateInTz } from "@/utils";
 import { evaluateDeleteUserPermission } from "../delete-user-rules";
 
@@ -257,18 +257,7 @@ export function UserManagementTable({
                     className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      {m.avatarUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={m.avatarUrl}
-                          alt={m.fullName}
-                          className="h-9 w-9 shrink-0 rounded-full border border-line object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#080808] font-mono text-[11px] font-medium text-[#F4F4F2]">
-                          {m.fullName.slice(0, 2).toUpperCase()}
-                        </div>
-                      )}
+                      <UserAvatar userId={m.userId} src={m.avatarUrl} name={m.fullName} email={m.email} size="md" />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-ink">
                           <span className="truncate">{m.fullName}</span>

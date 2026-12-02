@@ -10,7 +10,7 @@ const AVATAR_BUCKET = "truvo-files";
  * who belong to the same organization (or the user themselves).
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ userId: string }> }
 ) {
   const { userId: targetUserId } = await context.params;
@@ -55,6 +55,13 @@ export async function GET(
     return new NextResponse("Not found", { status: 404 });
   }
 
+  // Recheck authorization and the current reference before reusing cached bytes.
+  const etag = `"${encodeURIComponent(key)}"`;
+  const cacheHeaders = { "Cache-Control": "private, no-cache, must-revalidate", "ETag": etag, "Vary": "Cookie" };
+  if (request.headers.get("if-none-match") === etag) {
+    return new NextResponse(null, { status: 304, headers: cacheHeaders });
+  }
+
   const { data: blob, error } = await admin.storage.from(AVATAR_BUCKET).download(key);
   if (error || !blob) {
     return new NextResponse("Not found", { status: 404 });
@@ -65,7 +72,7 @@ export async function GET(
     status: 200,
     headers: {
       "Content-Type": mime,
-      "Cache-Control": "private, max-age=3600, stale-while-revalidate=86400",
+      ...cacheHeaders,
       "X-Content-Type-Options": "nosniff",
     },
   });

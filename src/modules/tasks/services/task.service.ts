@@ -11,15 +11,16 @@ import type {
 type MemberJoin = {
   user_id: string;
   role: string;
-  profiles: { full_name: string | null } | null;
+  profiles: { full_name: string | null; avatar_url: string | null } | null;
 };
 
 type CommentJoin = {
+  user_id: string | null;
   id: string;
   entity_id: string;
   body: string;
   created_at: string;
-  profiles: { full_name: string | null } | null;
+  profiles: { full_name: string | null; avatar_url: string | null } | null;
 };
 
 export async function getTasksPageData(
@@ -50,7 +51,7 @@ export async function getTasksPageData(
       .order("title"),
     supabase
       .from("memberships")
-      .select("user_id, role, profiles(full_name)")
+      .select("user_id, role, profiles(full_name, avatar_url)")
       .eq("organization_id", ctx.organizationId),
     supabase
       .from("task_checklists")
@@ -76,7 +77,7 @@ export async function getTasksPageData(
       .limit(1000),
     supabase
       .from("comments")
-      .select("id, entity_id, body, created_at, profiles(full_name)")
+      .select("id, user_id, entity_id, body, created_at, profiles(full_name, avatar_url)")
       .eq("organization_id", ctx.organizationId)
       .eq("entity_type", "task")
       .order("created_at", { ascending: false })
@@ -88,8 +89,10 @@ export async function getTasksPageData(
     .map((m) => ({
       id: m.user_id,
       name: m.profiles?.full_name ?? "Team member",
+      avatarUrl: m.profiles?.avatar_url ?? null,
     }));
 
+  const avatarById = new Map(members.map((m) => [m.id, m.avatarUrl]));
   const nameById = new Map(members.map((m) => [m.id, m.name]));
 
   const comments = ((commentsRes.data ?? []) as unknown as CommentJoin[]).map(
@@ -98,6 +101,8 @@ export async function getTasksPageData(
       entity_id: c.entity_id,
       body: c.body,
       created_at: c.created_at,
+      author_user_id: c.user_id,
+      author_avatar_url: c.profiles?.avatar_url ?? null,
       author_name: c.profiles?.full_name ?? "Team member",
     })
   );
@@ -110,6 +115,7 @@ export async function getTasksPageData(
     task_id: String(c.task_id),
     assigned_user_id: String(c.assigned_user_id),
     author_user_id: String(c.author_user_id),
+    author_avatar_url: avatarById.get(String(c.author_user_id)) ?? null,
     author_name: nameById.get(String(c.author_user_id)) ?? "Team member",
     action_type: String(c.action_type ?? "completed"),
     comment_text: String(c.comment_text ?? ""),

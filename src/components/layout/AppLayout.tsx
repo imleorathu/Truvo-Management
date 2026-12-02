@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "@/hooks";
 import { cn } from "@/utils/cn";
 import { AppSidebar } from "./AppSidebar";
@@ -16,6 +16,7 @@ export function AppLayout({
   userEmail,
   userFullName,
   userAvatarUrl,
+  userId,
   role,
   permissions,
   organizationName,
@@ -26,6 +27,7 @@ export function AppLayout({
   userEmail?: string;
   userFullName: string;
   userAvatarUrl?: string | null;
+  userId: string;
   role: string;
   permissions: Permission[];
   organizationName: string;
@@ -33,6 +35,15 @@ export function AppLayout({
   notifications: NotificationItem[];
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+
+  useEffect(() => {
+    const refresh = () => router.refresh();
+    const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("truvo-profile-photos") : null;
+    if (channel) channel.onmessage = () => refresh();
+    window.addEventListener("focus", refresh);
+    return () => { channel?.close(); window.removeEventListener("focus", refresh); };
+  }, [router]);
   const { dark, toggleTheme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -105,6 +116,7 @@ export function AppLayout({
           dark={dark}
           userFullName={userFullName}
           userEmail={userEmail}
+          userId={userId}
           userAvatarUrl={userAvatarUrl}
           notifications={notifications}
           quickCreateOpen={quickCreateOpen}

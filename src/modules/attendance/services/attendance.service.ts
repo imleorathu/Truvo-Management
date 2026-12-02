@@ -26,13 +26,13 @@ type AttendanceRowJoin = {
   approval_status: string;
   approved_by: string | null;
   created_at: string;
-  profiles: { full_name: string | null } | null;
+  profiles: { full_name: string | null; avatar_url: string | null } | null;
 };
 
 type MemberJoin = {
   user_id: string;
   role: string;
-  profiles: { full_name: string | null } | null;
+  profiles: { full_name: string | null; avatar_url: string | null } | null;
 };
 
 export async function getAttendancePageData(
@@ -44,14 +44,14 @@ export async function getAttendancePageData(
   const [recordsRes, membersRes] = await Promise.all([
     supabase
       .from("attendance_records")
-      .select("*, profiles!attendance_records_user_id_fkey(full_name)")
+      .select("*, profiles!attendance_records_user_id_fkey(full_name, avatar_url)")
       .eq("organization_id", ctx.organizationId)
       .order("work_date", { ascending: false })
       .order("clock_in_at", { ascending: false })
       .limit(200),
     supabase
       .from("memberships")
-      .select("user_id, role, profiles(full_name)")
+      .select("user_id, role, profiles(full_name, avatar_url)")
       .eq("organization_id", ctx.organizationId),
   ]);
 
@@ -75,6 +75,7 @@ export async function getAttendancePageData(
     approval_status: (r.approval_status as AttendanceApprovalStatus) || "approved",
     approved_by: r.approved_by,
     created_at: r.created_at,
+    user_avatar_url: r.profiles?.avatar_url ?? null,
     user_name: r.profiles?.full_name ?? "Team member",
   }));
 

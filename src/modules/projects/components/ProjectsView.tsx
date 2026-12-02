@@ -335,7 +335,7 @@ export function ProjectsView({
                         key={uid}
                         className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand/[0.08] py-1 pl-1.5 pr-2.5 text-[12px] font-medium text-ink"
                       >
-                        <UserAvatar src={m.avatarUrl} name={m.name} size="xs" />
+                        <UserAvatar userId={m.id} src={m.avatarUrl} name={m.name} size="xs" />
                         <span>{m.name}</span>
                         <button
                           type="button"
@@ -379,7 +379,7 @@ export function ProjectsView({
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-2">
-                        <UserAvatar src={m.avatarUrl} name={m.name} size="xs" />
+                        <UserAvatar userId={m.id} src={m.avatarUrl} name={m.name} size="xs" />
                         <div className="min-w-0">
                           <div className="truncate font-medium">{m.name}</div>
                           <div className="truncate text-[10px] capitalize text-muted">

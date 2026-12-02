@@ -286,6 +286,7 @@ export type ProjectHealthRow = {
 };
 
 export type TeamWorkloadRow = {
+  avatarUrl?: string | null;
   userId: string;
   fullName: string;
   departmentName: string | null;

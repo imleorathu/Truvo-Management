@@ -3,6 +3,7 @@ import type { WorkspaceContext } from "@/types";
 import type { WorkLogEntry, WorkLogsPageData } from "../types/work-log.types";
 
 type EntryJoin = {
+  user_id: string;
   id: string;
   description: string | null;
   duration_minutes: number;
@@ -14,7 +15,7 @@ type EntryJoin = {
   project_id: string | null;
   projects: { title: string | null } | null;
   tasks: { title: string | null } | null;
-  profiles: { full_name: string | null } | null;
+  profiles: { full_name: string | null; avatar_url: string | null } | null;
 };
 
 export async function getWorkLogsPageData(
@@ -25,7 +26,7 @@ export async function getWorkLogsPageData(
   const [entriesRes, projectsRes, tasksRes] = await Promise.all([
     supabase
       .from("time_entries")
-      .select("*, projects(title), tasks(title), profiles(full_name)")
+      .select("*, projects(title), tasks(title), profiles(full_name, avatar_url)")
       .eq("organization_id", ctx.organizationId)
       .order("work_date", { ascending: false })
       .order("created_at", { ascending: false })
@@ -46,6 +47,7 @@ export async function getWorkLogsPageData(
     (entriesRes.data ?? []) as unknown as EntryJoin[]
   ).map((e) => ({
     id: e.id,
+    user_id: e.user_id,
     description: e.description,
     duration_minutes: Number(e.duration_minutes ?? 0),
     billable: Boolean(e.billable),
@@ -56,6 +58,7 @@ export async function getWorkLogsPageData(
     project_id: e.project_id,
     project_title: e.projects?.title ?? null,
     task_title: e.tasks?.title ?? null,
+    user_avatar_url: e.profiles?.avatar_url ?? null,
     user_name: e.profiles?.full_name ?? "Team member",
   }));
 

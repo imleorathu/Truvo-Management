@@ -5,6 +5,7 @@ export type ChecklistCommentRecord = {
   assignedUserId: string;
   authorUserId: string;
   authorName: string;
+  authorAvatarUrl?: string | null;
   actionType: "completed" | "reopened" | "comment";
   commentText: string;
   createdAt: string;

@@ -1,4 +1,5 @@
 export type WorkLogEntry = {
+  user_id?: string;
   id: string;
   description: string | null;
   duration_minutes: number;
@@ -11,6 +12,7 @@ export type WorkLogEntry = {
   project_title: string | null;
   task_title: string | null;
   user_name: string;
+  user_avatar_url?: string | null;
 };
 
 export type WorkLogsPageData = {

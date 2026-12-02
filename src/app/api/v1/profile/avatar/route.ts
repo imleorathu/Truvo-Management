@@ -73,7 +73,9 @@ export async function POST(request: Request) {
       profile_photo_updated_at: nowIso,
       updated_at: nowIso,
     })
-    .eq("id", user.id);
+    .eq("id", user.id)
+    .select("id")
+    .single();
 
   if (dbErr) {
     // Roll back uploaded file so storage never holds orphaned unreferenced images
@@ -89,10 +91,7 @@ export async function POST(request: Request) {
     await admin.storage.from(AVATAR_BUCKET).remove([oldKey]);
   }
 
-  revalidatePath("/profile");
-  revalidatePath("/team");
-  revalidatePath("/users");
-  revalidatePath("/dashboard");
+  revalidatePath("/", "layout");
 
   return NextResponse.json({
     ok: true,
@@ -135,7 +134,9 @@ export async function DELETE() {
       profile_photo_updated_at: nowIso,
       updated_at: nowIso,
     })
-    .eq("id", user.id);
+    .eq("id", user.id)
+    .select("id")
+    .single();
 
   if (dbErr) {
     return NextResponse.json({ error: "Failed to clear profile photo." }, { status: 500 });
@@ -145,10 +146,7 @@ export async function DELETE() {
     await admin.storage.from(AVATAR_BUCKET).remove([oldKey]);
   }
 
-  revalidatePath("/profile");
-  revalidatePath("/team");
-  revalidatePath("/users");
-  revalidatePath("/dashboard");
+  revalidatePath("/", "layout");
 
   return NextResponse.json({ ok: true, avatarUrl: null });
 }

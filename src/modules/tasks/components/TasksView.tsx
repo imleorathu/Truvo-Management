@@ -17,6 +17,7 @@ import {
   Select,
   StatusPill,
   Textarea,
+  UserAvatar,
 } from "@/components/ui";
 import { ConfirmDialog, EmptyState } from "@/components/shared";
 import { SegmentedControl } from "@/components/apple/segmented-control";
@@ -71,7 +72,7 @@ export function TasksView({
 }: {
   tasks: TaskRecord[];
   projects: { id: string; title: string }[];
-  members: { id: string; name: string }[];
+  members: { id: string; name: string; avatarUrl?: string | null }[];
   checklists: TaskChecklistItem[];
   checklistCompletions?: TaskChecklistCompletionItem[];
   checklistComments?: TaskChecklistCommentItem[];
@@ -108,6 +109,11 @@ export function TasksView({
     () => Object.fromEntries(members.map((m) => [m.id, m.name])),
     [members]
   );
+
+  function assigneeAvatar(userId: string | null) {
+    const member = members.find((m) => m.id === userId);
+    return member ? <UserAvatar userId={member.id} src={member.avatarUrl} name={member.name} size="xs" className="mr-1 inline-flex align-middle" /> : null;
+  }
 
   async function handleCreate(formData: FormData) {
     setBusy(true);
@@ -380,7 +386,7 @@ export function TasksView({
                         )}
                         <div className="mt-3 flex items-center justify-between border-t border-line pt-2 text-[11px] text-muted">
                           <span className="truncate font-medium text-ink">
-                            {t.assignee_id ? memberMap[t.assignee_id] ?? "Assigned" : "Unassigned"}
+                            {assigneeAvatar(t.assignee_id)}{t.assignee_id ? memberMap[t.assignee_id] ?? "Assigned" : "Unassigned"}
                           </span>
                           <div className="flex items-center gap-2 font-mono">
                             {checks.length > 0 && (
@@ -414,7 +420,7 @@ export function TasksView({
                 <div className="text-[14px] font-medium text-ink">{t.title}</div>
                 <div className="mt-0.5 text-[12px] text-muted">
                   {projectMap[t.project_id] ?? "Project"} ·{" "}
-                  {t.assignee_id ? memberMap[t.assignee_id] : "Unassigned"} · Due{" "}
+                  {assigneeAvatar(t.assignee_id)}{t.assignee_id ? memberMap[t.assignee_id] : "Unassigned"} · Due{" "}
                   {t.due_date ?? "TBD"}
                 </div>
               </div>
@@ -460,7 +466,7 @@ export function TasksView({
                     <td className="px-5 py-3.5 font-medium text-ink">{t.title}</td>
                     <td className="px-5 py-3.5 text-muted">{projectMap[t.project_id] ?? "—"}</td>
                     <td className="px-5 py-3.5 text-ink">
-                      {t.assignee_id ? memberMap[t.assignee_id] : "Unassigned"}
+                      {assigneeAvatar(t.assignee_id)}{t.assignee_id ? memberMap[t.assignee_id] : "Unassigned"}
                     </td>
                     <td className="px-5 py-3.5">
                       <select
@@ -568,7 +574,7 @@ export function TasksView({
                         <span className="text-[11px] text-muted">
                           Assigned to{" "}
                           <strong className="text-ink">
-                            {memberMap[selectedTask.assignee_id] ?? "Team member"}
+                            {assigneeAvatar(selectedTask.assignee_id)}{memberMap[selectedTask.assignee_id] ?? "Team member"}
                           </strong>
                         </span>
                       )}
@@ -598,7 +604,7 @@ export function TasksView({
                             >
                               <div className="flex items-center justify-between text-[12px]">
                                 <span className="font-medium text-ink">
-                                  {memberMap[uid] ?? "Assigned User"} — Progress
+                                  {assigneeAvatar(uid)}{memberMap[uid] ?? "Assigned User"} — Progress
                                 </span>
                                 <span className="font-mono font-medium text-brand">
                                   {completedIds.size}/{taskItems.length} — {pct}%
@@ -663,7 +669,7 @@ export function TasksView({
                                               className="text-[11px] text-secondary"
                                             >
                                               <span className="font-medium text-ink">
-                                                {cm.author_name} ({cm.action_type}):
+                                                <UserAvatar userId={cm.author_user_id} src={cm.author_avatar_url} name={cm.author_name} size="xs" className="mr-1 inline-flex align-middle" />{cm.author_name} ({cm.action_type}):
                                               </span>{" "}
                                               {cm.comment_text}
                                               <span className="ml-1.5 font-mono text-[10px] text-muted">
@@ -742,7 +748,7 @@ export function TasksView({
                   .map((c) => (
                     <div key={c.id} className="rounded-[10px] border border-line bg-surface-muted p-3 text-[13px]">
                       <div className="flex items-center justify-between">
-                        <span className="font-medium text-ink">{c.author_name}</span>
+                        <span className="font-medium text-ink"><UserAvatar userId={c.author_user_id ?? undefined} src={c.author_avatar_url} name={c.author_name} size="xs" className="mr-1 inline-flex align-middle" />{c.author_name}</span>
                         <span className="font-mono text-[11px] text-muted">
                           {formatShortDateTimeInTz(c.created_at)}
                         </span>

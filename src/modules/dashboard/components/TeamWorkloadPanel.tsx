@@ -2,20 +2,9 @@
 
 import Link from "next/link";
 import { ArrowUpRight, Users } from "lucide-react";
-import { Card } from "@/components/ui";
+import { Card, UserAvatar } from "@/components/ui";
 import { cn } from "@/utils";
 import type { TeamWorkloadRow } from "../types/dashboard.types";
-
-function getInitials(name: string): string {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((p) => p[0]?.toUpperCase() ?? "")
-      .join("") || "TM"
-  );
-}
 
 export function TeamWorkloadPanel({
   rows,
@@ -49,16 +38,7 @@ export function TeamWorkloadPanel({
               className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex min-w-0 items-center gap-3">
-                <div
-                  className={cn(
-                    "flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-medium",
-                    m.isOverloaded
-                      ? "bg-brand/[.12] text-brand-ink ring-1 ring-inset ring-brand/30 dark:text-brand"
-                      : "bg-surface-muted text-ink"
-                  )}
-                >
-                  {getInitials(m.fullName)}
-                </div>
+                <UserAvatar userId={m.userId} src={m.avatarUrl} name={m.fullName} className="h-8 w-8" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="truncate text-[14px] font-medium text-ink">

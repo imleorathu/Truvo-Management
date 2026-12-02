@@ -14,6 +14,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
     <AppLayout
       userEmail={ctx.user.email}
       userFullName={ctx.user.fullName}
+      userId={ctx.user.id}
       userAvatarUrl={ctx.user.avatarUrl}
       role={ctx.role}
       permissions={ctx.permissions}

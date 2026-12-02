@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, LogOut } from "lucide-react";
@@ -12,35 +11,17 @@ export function UserMenu({
   userFullName,
   userEmail,
   userAvatarUrl,
+  userId,
   open,
   onToggle,
 }: {
   userFullName: string;
   userEmail?: string;
   userAvatarUrl?: string | null;
+  userId: string;
   open: boolean;
   onToggle: () => void;
 }) {
-  const [liveAvatarUrl, setLiveAvatarUrl] = useState<string | null>(
-    userAvatarUrl ?? null
-  );
-
-  useEffect(() => {
-    setLiveAvatarUrl(userAvatarUrl ?? null);
-  }, [userAvatarUrl]);
-
-  useEffect(() => {
-    function handleAvatarUpdated(event: Event) {
-      const detail = (event as CustomEvent<{ avatarUrl?: string | null }>).detail;
-      if (detail && "avatarUrl" in detail) {
-        setLiveAvatarUrl(detail.avatarUrl ?? null);
-      }
-    }
-    window.addEventListener("truvo:avatar-updated", handleAvatarUpdated);
-    return () =>
-      window.removeEventListener("truvo:avatar-updated", handleAvatarUpdated);
-  }, []);
-
   return (
     <div className="relative border-l border-line pl-2">
       <button
@@ -49,7 +30,8 @@ export function UserMenu({
         aria-label="Open user menu"
       >
         <UserAvatar
-          src={liveAvatarUrl}
+          userId={userId}
+          src={userAvatarUrl}
           name={userFullName}
           email={userEmail}
           size="sm"
@@ -71,7 +53,8 @@ export function UserMenu({
           >
             <div className="flex items-center gap-2.5 border-b border-line px-3 py-2.5">
               <UserAvatar
-                src={liveAvatarUrl}
+                userId={userId}
+          src={userAvatarUrl}
                 name={userFullName}
                 email={userEmail}
                 size="md"

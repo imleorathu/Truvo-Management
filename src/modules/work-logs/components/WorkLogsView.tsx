@@ -18,6 +18,7 @@ import {
   Input,
   Select,
   StatusPill,
+  UserAvatar,
 } from "@/components/ui";
 import { StatCard } from "@/components/stat-card";
 import { formatMinutes, getLocalWorkDate } from "@/utils";
@@ -315,7 +316,7 @@ export function WorkLogsView({
                       <div className="font-medium text-ink">{e.description || "No description"}</div>
                       <div className="font-mono text-[11px] text-muted">{e.work_date}</div>
                     </td>
-                    <td className="px-5 py-3.5 text-ink">{e.user_name}</td>
+                    <td className="px-5 py-3.5 text-ink"><span className="flex items-center gap-2"><UserAvatar userId={e.user_id} src={e.user_avatar_url} name={e.user_name} />{e.user_name}</span></td>
                     <td className="px-5 py-3.5 text-muted">
                       {e.project_title && <div>{e.project_title}</div>}
                       {e.task_title && <div>{e.task_title}</div>}

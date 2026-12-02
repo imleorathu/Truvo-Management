@@ -27,11 +27,13 @@ export type TaskChecklistItem = {
 };
 
 export type TaskCommentItem = {
+  author_user_id?: string | null;
   id: string;
   entity_id: string;
   body: string;
   created_at: string;
   author_name: string;
+  author_avatar_url?: string | null;
 };
 
 export type TaskChecklistCompletionItem = {
@@ -51,6 +53,7 @@ export type TaskChecklistCommentItem = {
   assigned_user_id: string;
   author_user_id: string;
   author_name: string;
+  author_avatar_url?: string | null;
   action_type: string;
   comment_text: string;
   created_at: string;
@@ -59,7 +62,7 @@ export type TaskChecklistCommentItem = {
 export type TasksPageData = {
   tasks: TaskRecord[];
   projects: { id: string; title: string }[];
-  members: { id: string; name: string }[];
+  members: { id: string; name: string; avatarUrl?: string | null }[];
   checklists: TaskChecklistItem[];
   checklistCompletions: TaskChecklistCompletionItem[];
   checklistComments: TaskChecklistCommentItem[];

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import styles from "@/components/time-tracking.module.css";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval } from "date-fns";
 import { Check, Coffee, LogIn, LogOut, MessageSquare, X } from "lucide-react";
-import { Button, Card, Input, Select, StatusPill } from "@/components/ui";
+import { Button, Card, Input, Select, StatusPill, UserAvatar } from "@/components/ui";
 import { StatCard } from "@/components/stat-card";
 import { SegmentedControl } from "@/components/apple/segmented-control";
 import { cn, formatMinutes, formatMonthYearInTz, formatTimeInTz } from "@/utils";
@@ -326,7 +326,7 @@ export function AttendanceView({ data }: { data: AttendancePageData }) {
                         {r.work_date}
                       </td>
                       <td className="px-5 py-3.5 font-medium text-ink">
-                        <div>{r.user_name}</div>
+                        <div><span className="flex items-center gap-2"><UserAvatar userId={r.user_id} src={r.user_avatar_url} name={r.user_name} />{r.user_name}</span></div>
                         {r.correction_note && (
                           <div className="mt-0.5 text-[12px] font-normal text-secondary">
                             Note: {r.correction_note}

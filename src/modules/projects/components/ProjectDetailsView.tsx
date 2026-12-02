@@ -598,6 +598,7 @@ export function ProjectDetailsView({
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <UserAvatar
+                      userId={pm.user_id}
                       src={pm.avatar_url}
                       name={pm.full_name}
                       size="md"

@@ -21,6 +21,7 @@ export function AppHeader({
   userFullName,
   userEmail,
   userAvatarUrl,
+  userId,
   notifications,
   quickCreateOpen,
   notifOpen,
@@ -38,6 +39,7 @@ export function AppHeader({
   userFullName: string;
   userEmail?: string;
   userAvatarUrl?: string | null;
+  userId: string;
   notifications: NotificationItem[];
   quickCreateOpen: boolean;
   notifOpen: boolean;
@@ -139,6 +141,7 @@ export function AppHeader({
         <UserMenu
           userFullName={userFullName}
           userEmail={userEmail}
+          userId={userId}
           userAvatarUrl={userAvatarUrl}
           open={profileOpen}
           onToggle={onToggleProfile}

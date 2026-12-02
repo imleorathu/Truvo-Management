@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, KeyRound, Moon, Sun, Trash2, User } from "lucide-react";
 import { toast } from "sonner";
@@ -27,10 +27,17 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [removingPhoto, setRemovingPhoto] = useState(false);
 
+  useEffect(() => { setAvatarUrl(profile.avatar_url); }, [profile.id, profile.avatar_url]);
+
   function broadcastAvatarUpdate(nextUrl: string | null) {
+    if (typeof BroadcastChannel !== "undefined") {
+      const channel = new BroadcastChannel("truvo-profile-photos");
+      channel.postMessage({ userId: profile.id });
+      channel.close();
+    }
     window.dispatchEvent(
       new CustomEvent("truvo:avatar-updated", {
-        detail: { avatarUrl: nextUrl },
+        detail: { userId: profile.id, avatarUrl: nextUrl },
       })
     );
   }
@@ -138,6 +145,7 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
               className="group relative block rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
             >
               <UserAvatar
+                userId={profile.id}
                 src={avatarUrl}
                 name={profile.full_name}
                 email={profile.email}

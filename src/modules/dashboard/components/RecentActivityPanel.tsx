@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Activity, ArrowUpRight, CalendarDays } from "lucide-react";
-import { Card } from "@/components/ui";
+import { Card, UserAvatar } from "@/components/ui";
 import { cn, formatShortDateTimeInTz } from "@/utils";
 import type { DashboardActivityRow } from "../types/dashboard.types";
 
@@ -94,7 +94,7 @@ export function RecentActivityPanel({
                       {act.summary ?? act.action.replaceAll("_", " ")}
                     </div>
                     <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted">
-                      <span>{act.actor_name}</span>
+                      <UserAvatar userId={act.actor_id ?? undefined} src={act.actor_avatar_url} name={act.actor_name} size="xs" /><span>{act.actor_name}</span>
                       <span aria-hidden="true">·</span>
                       <span className="capitalize">{category}</span>
                     </div>

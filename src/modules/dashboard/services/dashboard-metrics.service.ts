@@ -451,6 +451,7 @@ export function computeDashboardMetrics(
       return {
         userId: m.user_id,
         fullName: m.full_name,
+        avatarUrl: m.avatar_url,
         departmentName: m.department_name,
         assignedTasks: assigned.length,
         completedTasks: completed,

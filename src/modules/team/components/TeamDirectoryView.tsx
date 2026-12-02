@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Building2, Calendar, Mail, X } from "lucide-react";
-import { Card, Select, StatusPill } from "@/components/ui";
+import { Card, Select, StatusPill, UserAvatar } from "@/components/ui";
 
 export interface TeamMemberCardItem {
   id: string;
@@ -21,42 +21,6 @@ export interface TeamMemberCardItem {
   joinedLabel: string;
 }
 
-function AvatarCircle({
-  name,
-  avatarUrl,
-  size = "md",
-}: {
-  name: string;
-  avatarUrl: string | null;
-  size?: "md" | "lg";
-}) {
-  const initials = name
-    .split(" ")
-    .map((p) => p[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-  const dim = size === "lg" ? "h-16 w-16 text-[18px]" : "h-11 w-11 text-[13px]";
-
-  if (avatarUrl) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={avatarUrl}
-        alt={name}
-        className={`${dim} shrink-0 rounded-full border border-line object-cover`}
-      />
-    );
-  }
-  return (
-    <div
-      className={`${dim} flex shrink-0 items-center justify-center rounded-full bg-[#080808] font-mono font-medium text-[#F4F4F2]`}
-    >
-      {initials || "TU"}
-    </div>
-  );
-}
-
 export function TeamDirectoryView({
   members,
   canViewRates,
@@ -70,7 +34,8 @@ export function TeamDirectoryView({
 }) {
   const [departmentFilter, setDepartmentFilter] = useState("");
   const departmentNames = Array.from(new Set(members.map((m) => m.departmentName).filter((name): name is string => Boolean(name)))).sort();
-  const [selected, setSelected] = useState<TeamMemberCardItem | null>(() => members.find((m) => m.userId === initialMemberId) ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialMemberId ?? null);
+  const selected = members.find((m) => m.userId === selectedId) ?? null;
 
   return (
     <>
@@ -82,13 +47,13 @@ export function TeamDirectoryView({
           <button
             key={m.id}
             type="button"
-            onClick={() => setSelected(m)}
+            onClick={() => setSelectedId(m.userId)}
             className="text-left transition-transform hover:-translate-y-0.5 focus:outline-none"
           >
             <Card className="h-full p-5 transition-colors hover:border-ink/30">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
-                  <AvatarCircle name={m.fullName} avatarUrl={m.avatarUrl} />
+                  <UserAvatar userId={m.userId} name={m.fullName} src={m.avatarUrl} size="lg" className="h-11 w-11 text-[13px]" />
                   <div className="min-w-0">
                     <div className="truncate text-sm font-medium text-ink">{m.fullName}</div>
                     <div className="truncate text-xs text-muted">
@@ -138,7 +103,7 @@ export function TeamDirectoryView({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
           role="dialog"
           aria-modal="true"
-          onClick={() => setSelected(null)}
+          onClick={() => setSelectedId(null)}
         >
           <div
             className="w-full max-w-[480px] rounded-[16px] border border-line bg-surface p-6 shadow-2xl"
@@ -146,7 +111,7 @@ export function TeamDirectoryView({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-4">
-                <AvatarCircle name={selected.fullName} avatarUrl={selected.avatarUrl} size="lg" />
+                <UserAvatar userId={selected.userId} name={selected.fullName} src={selected.avatarUrl} size="xl" />
                 <div>
                   <h3 className="text-[18px] font-semibold text-ink">{selected.fullName}</h3>
                   <p className="text-[13px] text-secondary">
@@ -160,7 +125,7 @@ export function TeamDirectoryView({
               </div>
               <button
                 type="button"
-                onClick={() => setSelected(null)}
+                onClick={() => setSelectedId(null)}
                 className="rounded-md p-1 text-muted hover:bg-surface-muted hover:text-ink"
                 aria-label="Close profile"
               >

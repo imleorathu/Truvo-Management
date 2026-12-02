@@ -30,6 +30,7 @@ export type AttendanceRecord = {
   approved_by: string | null;
   created_at: string;
   user_name: string;
+  user_avatar_url?: string | null;
 };
 
 export type AttendancePageData = {

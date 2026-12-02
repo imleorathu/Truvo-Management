@@ -384,7 +384,7 @@ export function DashboardDataTable({
                         <td className="px-5 py-3">
                           {assignee ? (
                             <div className="flex items-center gap-2">
-                              <UserAvatar src={assignee.avatar} name={assignee.name} size="sm" />
+                              <UserAvatar userId={t.assignee_id ?? undefined} src={assignee.avatar} name={assignee.name} size="sm" />
                               <span className="truncate text-ink">{assignee.name}</span>
                             </div>
                           ) : (
@@ -435,6 +435,7 @@ export function DashboardDataTable({
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-2.5">
                           <UserAvatar
+                            userId={m.userId}
                             src={memberInfo?.avatar ?? null}
                             name={m.fullName}
                             size="sm"

@@ -1,4 +1,5 @@
 "use client";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -679,7 +680,7 @@ export function MyWorkView({ initialTasks }: { initialTasks: MyWorkTask[] }) {
                                         size={12}
                                         className="text-brand"
                                       />
-                                      {c.authorName}
+                                      <UserAvatar userId={c.authorUserId} src={c.authorAvatarUrl} name={c.authorName} size="xs" />{c.authorName}
                                       <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] capitalize text-muted">
                                         {c.actionType}
                                       </span>

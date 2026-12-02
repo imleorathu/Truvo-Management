@@ -66,7 +66,7 @@ export function MemberPicker({
                   )
                 }
               />
-              <UserAvatar src={m.avatar_url} name={m.name} email={m.email} />
+              <UserAvatar userId={m.id} src={m.avatar_url} name={m.name} email={m.email} />
               <span className="min-w-0 flex-1">
                 <span className="block break-words font-medium text-ink">
                   {m.name}

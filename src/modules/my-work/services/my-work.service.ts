@@ -56,7 +56,7 @@ export async function getMyWorkTasks(
         .eq("organization_id", ctx.organizationId),
       supabase
         .from("memberships")
-        .select("user_id, profiles(full_name)")
+        .select("user_id, profiles(full_name, avatar_url)")
         .eq("organization_id", ctx.organizationId),
     ]);
 
@@ -95,11 +95,13 @@ export async function getMyWorkTasks(
   const projectMap = new Map<string, string>(
     (projectsRes.data ?? []).map((p) => [String(p.id), String(p.title)])
   );
+  const avatarMap = new Map<string, string | null>();
   const nameMap = new Map<string, string>();
   for (const m of (membersRes.data ?? []) as unknown as Array<{
     user_id: string;
-    profiles: { full_name: string | null } | null;
+    profiles: { full_name: string | null; avatar_url: string | null } | null;
   }>) {
+    avatarMap.set(m.user_id, m.profiles?.avatar_url ?? null);
     nameMap.set(m.user_id, m.profiles?.full_name ?? "Team Member");
   }
 
@@ -156,6 +158,7 @@ export async function getMyWorkTasks(
       taskId: String(c.task_id),
       assignedUserId: String(c.assigned_user_id),
       authorUserId: String(c.author_user_id),
+      authorAvatarUrl: avatarMap.get(String(c.author_user_id)) ?? null,
       authorName: nameMap.get(String(c.author_user_id)) ?? "Team Member",
       actionType: (c.action_type as "completed" | "reopened" | "comment") ?? "completed",
       commentText: String(c.comment_text),

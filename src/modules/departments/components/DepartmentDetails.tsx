@@ -310,6 +310,7 @@ export function DepartmentDetails({
                   className="flex flex-wrap items-center gap-3 py-4"
                 >
                   <UserAvatar
+                    userId={m.id}
                     src={m.avatar_url}
                     name={m.name}
                     email={m.email}
