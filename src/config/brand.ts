@@ -7,8 +7,9 @@ export const BRAND = {
     offWhite: "#F4F4F2",
   },
   assets: {
-    fullLogo: "/brand/truvo-logo.png?v=3",
-    markLogo: "/brand/truvo-mark.png?v=2",
+    fullLogo: "/brand/truvo-logo-white.svg",
+    fullLogoLight: "/brand/truvo-logo-black.svg",
+    markLogo: "/brand/truvo-icon-orange.svg",
     icon: "/icons/truvo-icon.png",
   },
   defaults: {

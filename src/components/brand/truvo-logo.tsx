@@ -4,31 +4,34 @@ import { cn } from "@/components/ui";
 
 type TruvoLogoProps = {
   variant?: "full" | "mark";
-  surface?: "light" | "dark";
+  surface?: "light" | "dark" | "auto";
   size?: "sm" | "md" | "lg";
   className?: string;
 };
 
 /**
- * Official TRUVO Orange continuous-loop symbol (`/brand/truvo-mark.png`).
- * Preserves original aspect ratio (2:1) on a transparent background.
+ * Official TRUVO Orange icon symbol (`/brand/truvo-icon-orange.svg`).
+ * Preserves original 2:1 aspect ratio on a transparent background.
  */
 export function TruvoMark({ className }: { className?: string }) {
   return (
     /* eslint-disable-next-line @next/next/no-img-element */
     <img
-      src="/brand/truvo-mark.png?v=2"
+      src="/brand/truvo-icon-orange.svg"
       alt="TRUVO"
-      width={1024}
-      height={512}
+      width={64}
+      height={32}
       className={cn("h-5 w-auto shrink-0 object-contain select-none", className)}
     />
   );
 }
 
 /**
- * Official TRUVO Brand Logo (`/brand/truvo-logo.png` & `/brand/truvo-mark.png`).
- * Never distorts, stretches, rotates, or alters the supplied artwork.
+ * Official TRUVO Brand Logo using the uploaded vector assets:
+ * - Dark surfaces: `/brand/truvo-logo-white.svg`
+ * - Light surfaces: `/brand/truvo-logo-black.svg`
+ * - Icon mark: `/brand/truvo-icon-orange.svg`
+ * Never stretches, distorts, or adds artificial boxes behind the artwork.
  */
 export function TruvoLogo({
   variant = "full",
@@ -41,7 +44,7 @@ export function TruvoLogo({
       <div
         className={cn(
           "inline-flex shrink-0 items-center justify-center rounded-xl p-1.5",
-          surface === "dark" ? "bg-[#080808]" : "bg-[#080808]/5",
+          surface === "dark" ? "bg-[#080808]" : "bg-transparent",
           className
         )}
       >
@@ -55,22 +58,44 @@ export function TruvoLogo({
   }
 
   const heightClass =
-    size === "sm" ? "h-12" : size === "lg" ? "h-20" : "h-16";
+    size === "sm" ? "h-6" : size === "lg" ? "h-10" : "h-7";
+
+  if (surface === "auto") {
+    return (
+      <div className={cn("inline-flex shrink-0 items-center select-none", className)}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/brand/truvo-logo-black.svg"
+          alt="TRUVO"
+          width={216}
+          height={40}
+          className={cn("block w-auto shrink-0 object-contain dark:hidden", heightClass)}
+        />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/brand/truvo-logo-white.svg"
+          alt="TRUVO"
+          width={216}
+          height={40}
+          className={cn("hidden w-auto shrink-0 object-contain dark:block", heightClass)}
+        />
+      </div>
+    );
+  }
+
+  const src =
+    surface === "light"
+      ? "/brand/truvo-logo-black.svg"
+      : "/brand/truvo-logo-white.svg";
 
   return (
-    <div
-      className={cn(
-        "inline-flex shrink-0 items-center select-none overflow-hidden",
-        surface === "light" && "rounded-[8px] bg-[#080808] px-3 py-1",
-        className
-      )}
-    >
+    <div className={cn("inline-flex shrink-0 items-center select-none", className)}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src="/brand/truvo-logo.png?v=3"
+        src={src}
         alt="TRUVO"
-        width={1024}
-        height={398}
+        width={216}
+        height={40}
         className={cn("block w-auto shrink-0 object-contain", heightClass)}
       />
     </div>

@@ -20,6 +20,14 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "TRUVO Agency OS",
   description: "Operations, creative production, and billing workspace for TRUVO",
+  icons: {
+    icon: [
+      { url: "/brand/truvo-icon-orange.svg", type: "image/svg+xml" },
+      { url: "/icons/truvo-icon.png", type: "image/png" },
+    ],
+    shortcut: "/brand/truvo-icon-orange.svg",
+    apple: "/icons/truvo-icon.png",
+  },
 };
 
 const themeInitScript = `

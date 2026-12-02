@@ -89,7 +89,7 @@ export function ModuleTable({
           <div className="mx-auto mb-3 flex h-10 w-14 items-center justify-center rounded-[8px] bg-[#080808] p-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/brand/truvo-mark.png?v=2"
+              src="/brand/truvo-icon-orange.svg"
               alt="TRUVO"
               width={1024}
               height={512}

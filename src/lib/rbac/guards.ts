@@ -17,7 +17,7 @@ export function requirePermission(
   fallbackPath?: string
 ): void {
   if (!hasPermission(ctx.permissions, permission)) {
-    const target = fallbackPath ?? (ctx.role === "client" ? "/portal" : "/dashboard");
+    const target = fallbackPath ?? "/access-denied";
     redirect(target);
   }
 }
@@ -28,7 +28,7 @@ export function requireAnyPermission(
   fallbackPath?: string
 ): void {
   if (!hasAnyPermission(ctx.permissions, permissions)) {
-    const target = fallbackPath ?? (ctx.role === "client" ? "/portal" : "/dashboard");
+    const target = fallbackPath ?? "/access-denied";
     redirect(target);
   }
 }
