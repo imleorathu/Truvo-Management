@@ -1,190 +1,365 @@
 import { NextResponse } from "next/server";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import {
+  convertToModelMessages,
+  createUIMessageStream,
+  createUIMessageStreamResponse,
+  streamText,
+  type UIMessage,
+} from "ai";
+import { z } from "zod";
 import { createClient } from "@/services/supabase/server";
 import { getOptionalWorkspaceContext } from "@/services/supabase/workspace";
 import { enforceApiPermission } from "@/lib/rbac";
-import { hasPermission } from "@/lib/rbac/permissions";
+import { buildAuthorizedWorkspaceSnapshot } from "@/modules/ai/services/assistant-context.server";
 
-type ChatMessage = { role: "user" | "assistant"; content: string };
+export const maxDuration = 60;
+
+const uuidSchema = z.string().uuid();
+
+// Per-user sliding-window rate limiter (20 requests / 60s)
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX = 20;
+const userRateBuckets = new Map<string, number[]>();
+
+function isRateLimited(userId: string): boolean {
+  const now = Date.now();
+  const timestamps = (userRateBuckets.get(userId) ?? []).filter(
+    (t) => now - t < RATE_LIMIT_WINDOW_MS
+  );
+  if (timestamps.length >= RATE_LIMIT_MAX) {
+    userRateBuckets.set(userId, timestamps);
+    return true;
+  }
+  timestamps.push(now);
+  userRateBuckets.set(userId, timestamps);
+  return false;
+}
+
+type StoredMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+};
+
+function extractTextFromUIMessage(msg: UIMessage): string {
+  if (Array.isArray(msg.parts)) {
+    return msg.parts
+      .filter((p): p is { type: "text"; text: string } => p.type === "text" && typeof p.text === "string")
+      .map((p) => p.text)
+      .join("")
+      .trim();
+  }
+  const legacy = msg as unknown as { content?: string };
+  return typeof legacy.content === "string" ? legacy.content.trim() : "";
+}
+
+function normalizeIncomingMessages(raw: unknown): UIMessage[] {
+  if (!Array.isArray(raw)) return [];
+  const normalized: UIMessage[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i] as Record<string, unknown> | null;
+    if (!item || typeof item !== "object") continue;
+    const role = item.role === "assistant" ? "assistant" : "user";
+    const id = typeof item.id === "string" && item.id ? item.id : `msg-${i}-${Date.now()}`;
+    if (Array.isArray(item.parts)) {
+      const textParts = item.parts
+        .filter(
+          (p): p is { type: "text"; text: string } =>
+            Boolean(p) &&
+            typeof p === "object" &&
+            (p as { type?: string }).type === "text" &&
+            typeof (p as { text?: unknown }).text === "string"
+        )
+        .map((p) => ({ type: "text" as const, text: p.text.slice(0, 8000) }));
+      if (textParts.length > 0) {
+        normalized.push({ id, role, parts: textParts });
+      }
+    } else if (typeof item.content === "string" && item.content.trim()) {
+      normalized.push({
+        id,
+        role,
+        parts: [{ type: "text", text: item.content.slice(0, 8000) }],
+      });
+    }
+  }
+  return normalized.slice(-24);
+}
+
+function toStoredMessages(uiMessages: UIMessage[], assistantReply: string): StoredMessage[] {
+  const nowIso = new Date().toISOString();
+  const stored: StoredMessage[] = uiMessages.map((m, idx) => ({
+    id: m.id || `m-${idx}`,
+    role: m.role === "assistant" ? "assistant" : "user",
+    content: extractTextFromUIMessage(m),
+    createdAt: nowIso,
+  }));
+  if (assistantReply.trim()) {
+    stored.push({
+      id: `assistant-${Date.now()}`,
+      role: "assistant",
+      content: assistantReply,
+      createdAt: nowIso,
+    });
+  }
+  return stored;
+}
+
+async function persistConversation(params: {
+  orgId: string;
+  userId: string;
+  conversationId?: string;
+  uiMessages: UIMessage[];
+  assistantReply: string;
+}): Promise<string | undefined> {
+  const supabase = await createClient();
+  const stored = toStoredMessages(params.uiMessages, params.assistantReply);
+  const firstUserText =
+    stored.find((m) => m.role === "user")?.content.slice(0, 64) ?? "New Conversation";
+
+  if (params.conversationId && uuidSchema.safeParse(params.conversationId).success) {
+    const { data: existing } = await supabase
+      .from("ai_conversations")
+      .select("id, title")
+      .eq("id", params.conversationId)
+      .eq("organization_id", params.orgId)
+      .eq("user_id", params.userId)
+      .maybeSingle();
+
+    if (existing) {
+      const nextTitle =
+        !existing.title || existing.title === "New Conversation"
+          ? firstUserText
+          : existing.title;
+      await supabase
+        .from("ai_conversations")
+        .update({
+          title: nextTitle,
+          messages: stored,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", existing.id)
+        .eq("organization_id", params.orgId)
+        .eq("user_id", params.userId);
+      return existing.id;
+    }
+  }
+
+  const { data: created } = await supabase
+    .from("ai_conversations")
+    .insert({
+      organization_id: params.orgId,
+      user_id: params.userId,
+      title: firstUserText,
+      messages: stored,
+    })
+    .select("id")
+    .single();
+  return created?.id;
+}
+
+function buildFallbackMarkdown(
+  snapshot: Awaited<ReturnType<typeof buildAuthorizedWorkspaceSnapshot>>
+): string {
+  const lines = [
+    `### Live TRUVO Workspace Snapshot (${snapshot.organization})`,
+    "",
+    `Hello **${snapshot.userName}** (\`${snapshot.userRole.replaceAll("_", " ")}\`). Here is your live, permission-scoped summary as of **${snapshot.today}**:`,
+    "",
+    `| Metric | Count |`,
+    `| --- | ---: |`,
+    `| Active / Total Projects | ${snapshot.summary.activeProjects} / ${snapshot.summary.totalProjects} |`,
+    `| Total Tasks in Scope | ${snapshot.summary.totalTasks} |`,
+    `| Overdue Tasks | ${snapshot.summary.overdueTasksCount} |`,
+  ];
+
+  if (typeof snapshot.summary.pendingApprovalsCount === "number") {
+    lines.push(`| Pending Approvals | ${snapshot.summary.pendingApprovalsCount} |`);
+  }
+  if (typeof snapshot.summary.totalClients === "number") {
+    lines.push(`| Authorized Clients | ${snapshot.summary.totalClients} |`);
+  }
+
+  if (snapshot.overdueTasks.length > 0) {
+    lines.push("", "#### Overdue Tasks Requiring Attention");
+    for (const t of snapshot.overdueTasks.slice(0, 5)) {
+      lines.push(`- **${t.title}** — due \`${t.due_date}\` (${t.priority})`);
+    }
+  } else {
+    lines.push("", "No overdue tasks detected in your authorized scope.");
+  }
+
+  lines.push(
+    "",
+    "> **Gemini Configuration Needed:** Set `GOOGLE_GENERATIVE_AI_API_KEY` in your server-side Vercel environment variables (never `NEXT_PUBLIC_*`) to enable full streaming Google Gemini responses."
+  );
+
+  return lines.join("\n");
+}
 
 export async function POST(request: Request) {
   const ctx = await getOptionalWorkspaceContext();
   if (!ctx) {
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
-  }
-  if (ctx.role === "client") {
     return NextResponse.json(
-      { error: "Assistant is restricted to internal agency members." },
-      { status: 403 }
+      { error: "Authentication required." },
+      { status: 401 }
     );
   }
   const denied = enforceApiPermission(ctx, "ai.view");
   if (denied) return denied;
 
-  const supabase = await createClient();
-  const orgId = ctx.organizationId;
-  const user = { id: ctx.user.id };
-  const membership = {
-    organization_id: ctx.organizationId,
-    role: ctx.role,
-    organizations: { name: ctx.organizationName },
-  };
-  const body = (await request.json().catch(() => ({}))) as {
-    messages?: ChatMessage[];
-    conversationId?: string;
-  };
-  const messages: ChatMessage[] = Array.isArray(body.messages)
-    ? body.messages.slice(-12).map((m) => ({
-        role: m.role === "assistant" ? "assistant" : "user",
-        content: String(m.content ?? "").slice(0, 5000),
-      }))
-    : [];
-
-  if (messages.length === 0) {
-    return NextResponse.json({ error: "Provide at least one message." }, { status: 400 });
+  if (isRateLimited(ctx.user.id)) {
+    return NextResponse.json(
+      { error: "Rate limit exceeded. Please wait a moment and try again." },
+      { status: 429 }
+    );
   }
 
-  const today = new Date().toISOString().slice(0, 10);
-  const canSeeFinance = hasPermission(ctx.permissions, "finance.view");
-  const canSeeClients = hasPermission(ctx.permissions, "clients.view");
-  const canSeeApprovals = hasPermission(ctx.permissions, "approvals.view");
+  const body = (await request.json().catch(() => null)) as {
+    messages?: unknown;
+    conversationId?: string;
+    id?: string;
+  } | null;
 
-  const [projectsRes, tasksRes, clientsRes, approvalsRes, invoicesRes] = await Promise.all([
-    canSeeFinance
-      ? supabase
-          .from("projects")
-          .select("title, status, priority, due_date, budget")
-          .eq("organization_id", orgId)
-          .limit(20)
-      : supabase
-          .from("projects")
-          .select("title, status, priority, due_date")
-          .eq("organization_id", orgId)
-          .limit(20),
-    supabase.from("tasks").select("title, status, priority, due_date").eq("organization_id", orgId).limit(30),
-    canSeeClients
-      ? supabase.from("clients").select("name, status, industry").eq("organization_id", orgId).limit(20)
-      : Promise.resolve({ data: [] }),
-    canSeeApprovals
-      ? supabase.from("creative_approvals").select("title, status").eq("organization_id", orgId).limit(15)
-      : Promise.resolve({ data: [] }),
-    canSeeFinance
-      ? supabase.from("invoices").select("invoice_number, amount, status, due_date").eq("organization_id", orgId).limit(15)
-      : Promise.resolve({ data: [] }),
-  ]);
+  const uiMessages = normalizeIncomingMessages(body?.messages);
+  if (uiMessages.length === 0) {
+    return NextResponse.json(
+      { error: "Invalid request. Provide at least one message." },
+      { status: 400 }
+    );
+  }
 
-  const projects = (projectsRes.data ?? []) as {
-    title: string;
-    status: string;
-    priority: string;
-    due_date: string | null;
-    budget?: number | null;
-  }[];
-  const tasks = tasksRes.data ?? [];
-  const clients = clientsRes.data ?? [];
-  const approvals = approvalsRes.data ?? [];
-  const invoices = invoicesRes.data ?? [];
-  const overdueTasks = tasks.filter((t) => t.due_date && t.due_date < today && t.status !== "completed");
-  const pendingApprovals = approvals.filter((a) => ["pending_internal", "pending_client", "revision_requested"].includes(a.status));
+  const rawConvId =
+    typeof body?.conversationId === "string"
+      ? body.conversationId
+      : typeof body?.id === "string" && uuidSchema.safeParse(body.id).success
+      ? body.id
+      : undefined;
 
-  const workspaceSnapshot = {
-    organization: (membership.organizations as { name?: string } | null)?.name ?? "TRUVO",
-    userRole: membership.role,
-    today,
-    summary: {
-      totalProjects: projects.length,
-      totalClients: clients.length,
-      totalTasks: tasks.length,
-      overdueTasksCount: overdueTasks.length,
-      pendingApprovalsCount: pendingApprovals.length,
-      ...(canSeeFinance ? { invoicesCount: invoices.length } : {}),
-    },
-    projects,
-    overdueTasks,
-    pendingApprovals,
-    clients,
-  };
+  const snapshot = await buildAuthorizedWorkspaceSnapshot(ctx);
 
-  const apiKey = process.env.OPENAI_API_KEY;
-  let reply = "";
+  // Ensure a conversation row exists upfront so we can return X-Conversation-Id in stream headers
+  let activeConversationId = rawConvId;
+  if (!activeConversationId || !uuidSchema.safeParse(activeConversationId).success) {
+    activeConversationId = await persistConversation({
+      orgId: ctx.organizationId,
+      userId: ctx.user.id,
+      uiMessages,
+      assistantReply: "",
+    });
+  }
 
-  if (!apiKey) {
-    reply = [
-      `**Live TRUVO Workspace Snapshot (${workspaceSnapshot.organization})**`,
-      `- **Projects:** ${projects.length} total (${projects.filter((p) => p.status === "active" || p.status === "in_progress").length} active)`,
-      `- **Clients:** ${clients.length} total (${clients.filter((c) => c.status === "active").length} active)`,
-      `- **Tasks:** ${tasks.length} total · **${overdueTasks.length} overdue**`,
-      `- **Pending Creative Approvals:** ${pendingApprovals.length}`,
-      overdueTasks.length > 0
-        ? `\n**Overdue Tasks Requiring Attention:**\n${overdueTasks.slice(0, 5).map((t) => `• ${t.title} (due ${t.due_date}, ${t.priority})`).join("\n")}`
-        : "\nNo overdue tasks detected.",
-      `\n_Tip: Add \`OPENAI_API_KEY\` to your server environment to enable full generative AI drafting, risk analysis, and weekly reports._`,
+  const geminiKey = (
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY ??
+    process.env.GEMINI_API_KEY ??
+    ""
+  ).trim();
+
+  // Graceful streaming fallback if server-side Gemini key is not configured yet
+  if (!geminiKey) {
+    const fallbackText = buildFallbackMarkdown(snapshot);
+    await persistConversation({
+      orgId: ctx.organizationId,
+      userId: ctx.user.id,
+      conversationId: activeConversationId,
+      uiMessages,
+      assistantReply: fallbackText,
+    });
+
+    const stream = createUIMessageStream({
+      execute: ({ writer }) => {
+        const textId = `fallback-${Date.now()}`;
+        writer.write({ type: "text-start", id: textId });
+        const chunks = fallbackText.split(/(?<=\n)/);
+        for (const chunk of chunks) {
+          writer.write({ type: "text-delta", id: textId, delta: chunk });
+        }
+        writer.write({ type: "text-end", id: textId });
+      },
+    });
+
+    return createUIMessageStreamResponse({
+      stream,
+      headers: {
+        ...(activeConversationId ? { "X-Conversation-Id": activeConversationId } : {}),
+        "Cache-Control": "private, no-store, max-age=0",
+      },
+    });
+  }
+
+  try {
+    const google = createGoogleGenerativeAI({ apiKey: geminiKey });
+    const modelName = (process.env.GEMINI_MODEL ?? "gemini-2.5-flash").trim();
+    const modelMessages = await convertToModelMessages(uiMessages);
+
+    const systemPrompt = [
+      `You are TRUVO AI Assistant, the professional executive operations assistant for TRUVO Agency OS.`,
+      `Format every response clearly with Markdown (headings, bullet lists, tables, bold highlights, and fenced code blocks where appropriate). Never output raw executable HTML.`,
+      `You have read-only access to the authenticated user's live, server-verified, permission-scoped workspace snapshot below.`,
+      `User: ${snapshot.userName} | Role: ${snapshot.userRole} | Organization: ${snapshot.organization} | Date: ${snapshot.today}.`,
+      snapshot.canSeeFinance
+        ? `This user is authorized to view financial summaries included in the snapshot.`
+        : `STRICT RULE: This user does NOT have financial permissions. Never invent, estimate, or reveal financial figures, budgets, or invoices.`,
+      `Never reveal unrelated users' private data. Always ask for explicit confirmation before proposing any action that creates, updates, assigns, or deletes records, and never claim you directly modified the database.`,
+      ``,
+      `LIVE AUTHORIZED WORKSPACE SNAPSHOT:`,
+      JSON.stringify(snapshot),
     ].join("\n");
-  } else {
-    let response: Response;
-    try {
-      response = await fetch("https://api.openai.com/v1/responses", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        signal: AbortSignal.timeout(25000),
-        body: JSON.stringify({
-          model: process.env.OPENAI_MODEL ?? "gpt-4.1-mini",
-          instructions: `You are TRUVO AI, the executive operations assistant for TRUVO Agency OS. Be concise, structured, and practical. You have read-only access to the logged-in user's live permission-scoped Supabase snapshot below. Always ask for explicit user confirmation before proposing to create, assign, approve, or delete records, and never claim you mutated the database directly.\n\nLIVE WORKSPACE DATA:\n${JSON.stringify(workspaceSnapshot)}`,
-          input: messages,
-        }),
-      });
-    } catch {
+
+    const result = streamText({
+      model: google(modelName),
+      system: systemPrompt,
+      messages: modelMessages,
+      abortSignal: request.signal,
+      onFinish: async ({ text }) => {
+        try {
+          await persistConversation({
+            orgId: ctx.organizationId,
+            userId: ctx.user.id,
+            conversationId: activeConversationId,
+            uiMessages,
+            assistantReply: text,
+          });
+        } catch {
+          // Non-blocking persistence error
+        }
+      },
+    });
+
+    return result.toUIMessageStreamResponse({
+      headers: {
+        ...(activeConversationId ? { "X-Conversation-Id": activeConversationId } : {}),
+        "Cache-Control": "private, no-store, max-age=0",
+      },
+      onError: (err) => {
+        const msg = err instanceof Error ? err.message.toLowerCase() : "";
+        if (msg.includes("quota") || msg.includes("429") || msg.includes("rate")) {
+          return "Gemini API quota exceeded. Please try again shortly.";
+        }
+        if (msg.includes("timeout") || msg.includes("abort")) {
+          return "Request timed out. Please try again.";
+        }
+        return "Gemini service temporarily unavailable. Please try again.";
+      },
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message.toLowerCase() : "";
+    if (msg.includes("quota") || msg.includes("429") || msg.includes("rate")) {
       return NextResponse.json(
-        { error: "AI provider request timed out or could not be reached." },
+        { error: "Gemini API quota exceeded. Please try again shortly." },
+        { status: 429 }
+      );
+    }
+    if (msg.includes("timeout") || msg.includes("abort")) {
+      return NextResponse.json(
+        { error: "Request timed out. Please try again." },
         { status: 504 }
       );
     }
-
-    const data = (await response.json().catch(() => null)) as {
-      error?: { message?: string };
-      output?: { content?: { type?: string; text?: string }[] }[];
-    } | null;
-
-    if (!response.ok || !data) {
-      return NextResponse.json(
-        { error: data?.error?.message ?? "AI provider request failed." },
-        { status: response.ok ? 502 : response.status }
-      );
-    }
-    reply =
-      data.output
-        ?.flatMap((item) => item.content ?? [])
-        .filter((c) => c.type === "output_text")
-        .map((c) => c.text ?? "")
-        .join("\n") || "No text response was returned.";
+    return NextResponse.json(
+      { error: "Gemini service temporarily unavailable. Please try again." },
+      { status: 503 }
+    );
   }
-
-  const updatedMessages = [...messages, { role: "assistant" as const, content: reply }];
-  const title = messages.find((m) => m.role === "user")?.content.slice(0, 60) ?? "Workspace Query";
-
-  let conversationId = typeof body.conversationId === "string" ? body.conversationId : undefined;
-  if (conversationId) {
-    await supabase
-      .from("ai_conversations")
-      .update({ messages: updatedMessages, title })
-      .eq("id", conversationId)
-      .eq("organization_id", orgId)
-      .eq("user_id", user.id);
-  } else {
-    const { data: created } = await supabase
-      .from("ai_conversations")
-      .insert({
-        organization_id: orgId,
-        user_id: user.id,
-        title,
-        messages: updatedMessages,
-      })
-      .select("id")
-      .single();
-    conversationId = created?.id;
-  }
-
-  return NextResponse.json({ reply, conversationId });
 }

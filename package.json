@@ -13,11 +13,17 @@
     "cf:upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload"
   },
   "dependencies": {
+    "@ai-sdk/google": "^4.0.130",
+    "@ai-sdk/react": "^4.0.192",
+    "@assistant-ui/react": "^0.15.38",
+    "@assistant-ui/react-ai-sdk": "^1.4.25",
+    "@assistant-ui/react-markdown": "^0.14.26",
     "@originkit/avatars": "^0.3.0",
     "@radix-ui/react-slot": "^1.5.0",
     "@supabase/server": "^1.9.2",
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.57.4",
+    "ai": "^7.0.187",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
@@ -27,6 +33,7 @@
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "recharts": "^3.11.3",
+    "remark-gfm": "^4.0.1",
     "sonner": "^2.0.7",
     "tailwind-merge": "^2.6.0",
     "zod": "^3.25.76"
