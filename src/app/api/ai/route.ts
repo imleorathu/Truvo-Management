@@ -290,7 +290,7 @@ export async function POST(request: Request) {
 
   try {
     const google = createGoogleGenerativeAI({ apiKey: geminiKey });
-    const modelName = (process.env.GEMINI_MODEL ?? "gemini-2.5-flash").trim();
+    const modelName = (process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite").trim();
     const modelMessages = await convertToModelMessages(uiMessages);
 
     const systemPrompt = [
