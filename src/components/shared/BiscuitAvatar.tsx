@@ -2,7 +2,7 @@
 
 import { Avatar } from "@originkit/avatars/react";
 
-export function UserAvatar() {
+export function UserAvatar({ size = 48 }: { size?: number }) {
   return (
     <Avatar
       style="animals"
@@ -13,7 +13,7 @@ export function UserAvatar() {
         "tile": 0.2778,
         "color:tile": 16711680,
       }}
-      size={48}
+      size={size}
     />
   );
 }

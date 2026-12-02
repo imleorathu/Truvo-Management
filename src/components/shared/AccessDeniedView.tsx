@@ -35,17 +35,9 @@ export function AccessDeniedView({
           <TruvoLogo variant="full" surface="auto" size="md" />
         </div>
 
-        {/* OriginKit Biscuit Animal Avatar Composition */}
-        <div className="relative mb-6 flex h-20 w-20 items-center justify-center rounded-[20px] border border-brand/25 bg-brand/[0.06] shadow-sm transition-transform duration-300 hover:scale-[1.03]">
-          <div className="overflow-hidden rounded-[12px] shadow-sm">
-            <BiscuitAvatar />
-          </div>
-          <span
-            aria-hidden="true"
-            className="absolute -bottom-1.5 -right-1.5 rounded-full border border-surface bg-brand px-2 py-0.5 font-mono text-[10px] font-semibold text-[#080808]"
-          >
-            {code}
-          </span>
+        {/* OriginKit Biscuit Animal Avatar */}
+        <div className="mb-6 flex items-center justify-center">
+          <BiscuitAvatar size={136} />
         </div>
 
         {/* Prominent 404 / Status Code */}
