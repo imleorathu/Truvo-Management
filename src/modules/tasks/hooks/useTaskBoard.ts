@@ -20,7 +20,13 @@ export function useTaskBoard(initialTasks: TaskRecord[]) {
     const q = query.trim().toLowerCase();
     return tasks.filter((t) => {
       if (projectFilter !== "all" && t.project_id !== projectFilter) return false;
-      if (assigneeFilter !== "all" && t.assignee_id !== assigneeFilter) return false;
+      if (
+        assigneeFilter !== "all" &&
+        t.assignee_id !== assigneeFilter &&
+        !(t.assignee_ids ?? []).includes(assigneeFilter)
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         t.title.toLowerCase().includes(q) ||

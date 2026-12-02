@@ -440,6 +440,21 @@ export async function createProject(formData: FormData) {
         .eq("organization_id", ctx.organizationId);
       throw new Error("Unable to Assign Project Members. Please Try Again.");
     }
+
+    // Notify every newly added project member (deduplicated, excluding creator)
+    const notifyMemberIds = Array.from(validInternalIds).filter(
+      (uid) => uid !== ctx.user.id
+    );
+    if (notifyMemberIds.length > 0) {
+      await supabase.from("notifications").insert(
+        notifyMemberIds.map((uid) => ({
+          organization_id: ctx.organizationId,
+          user_id: uid,
+          title: "Added to project",
+          body: `You have been added to Project ${title}.`,
+        }))
+      );
+    }
   }
 
   // If created from template, instantiate default tasks
@@ -663,7 +678,36 @@ export async function createTask(formData: FormData) {
         .filter(Boolean)
     : [];
 
-  const assigneeId = optStr(formData, "assignee_id");
+  const rawMulti = formData
+    .getAll("assignee_ids")
+    .map((v) => String(v).trim())
+    .filter(Boolean);
+  const legacySingle = optStr(formData, "assignee_id");
+  const requestedAssigneeIds = Array.from(
+    new Set([...(legacySingle ? [legacySingle] : []), ...rawMulti])
+  );
+
+  // Validate every requested assignee belongs to the organization (non-client); role never blocks assignment
+  let validatedAssigneeIds: string[] = [];
+  if (requestedAssigneeIds.length > 0) {
+    const { data: validMembers } = await supabase
+      .from("memberships")
+      .select("user_id, role")
+      .eq("organization_id", ctx.organizationId)
+      .in("user_id", requestedAssigneeIds);
+
+    const allowedSet = new Set(
+      (validMembers ?? [])
+        .filter((m) => m.role !== "client")
+        .map((m) => String(m.user_id))
+    );
+    validatedAssigneeIds = requestedAssigneeIds.filter((uid) => allowedSet.has(uid));
+    if (validatedAssigneeIds.length !== requestedAssigneeIds.length) {
+      throw new Error("One or more selected assignees are not authorized workspace members.");
+    }
+  }
+
+  const primaryAssigneeId = validatedAssigneeIds[0] ?? null;
   const priority = str(formData, "priority") || "medium";
 
   const { data, error } = await supabase
@@ -677,7 +721,7 @@ export async function createTask(formData: FormData) {
       description: optStr(formData, "description"),
       status: str(formData, "status") || "todo",
       priority,
-      assignee_id: assigneeId,
+      assignee_id: primaryAssigneeId,
       reviewer_id: optStr(formData, "reviewer_id"),
       start_date: optStr(formData, "start_date"),
       due_date: optStr(formData, "due_date"),
@@ -690,13 +734,40 @@ export async function createTask(formData: FormData) {
     .single();
   if (error) throw new Error(error.message);
 
-  if (assigneeId && assigneeId !== ctx.user.id) {
-    await supabase.from("notifications").insert({
-      organization_id: ctx.organizationId,
-      user_id: assigneeId,
-      title: "New task assigned",
-      body: `You were assigned "${title}" (${priority} priority).`,
-    });
+  // Persist all assignees in task_assignments (many-to-many, duplicate-safe)
+  if (validatedAssigneeIds.length > 0) {
+    const { error: assignErr } = await supabase
+      .from("task_assignments")
+      .upsert(
+        validatedAssigneeIds.map((uid) => ({
+          organization_id: ctx.organizationId,
+          task_id: data.id,
+          assigned_user_id: uid,
+          assigned_by_user_id: ctx.user.id,
+        })),
+        { onConflict: "task_id,assigned_user_id" }
+      );
+    if (assignErr) {
+      await supabase
+        .from("tasks")
+        .delete()
+        .eq("id", data.id)
+        .eq("organization_id", ctx.organizationId);
+      throw new Error("Unable to assign task members. Please try again.");
+    }
+
+    // Notify every assigned user (deduplicated, excluding self)
+    const notifyIds = validatedAssigneeIds.filter((uid) => uid !== ctx.user.id);
+    if (notifyIds.length > 0) {
+      await supabase.from("notifications").insert(
+        notifyIds.map((uid) => ({
+          organization_id: ctx.organizationId,
+          user_id: uid,
+          title: "New task assigned",
+          body: `You have been assigned a new task: "${title}" (${priority} priority).`,
+        }))
+      );
+    }
   }
 
   await logActivity(ctx.organizationId, ctx.user.id, "task.created", "tasks", `Created task "${title}"`, data.id);
@@ -704,7 +775,8 @@ export async function createTask(formData: FormData) {
     entityId: data.id,
     entityType: "tasks",
     projectId,
-    assigneeId,
+    assigneeId: primaryAssigneeId,
+    assigneeIds: validatedAssigneeIds,
     title,
     priority,
   });
@@ -713,6 +785,102 @@ export async function createTask(formData: FormData) {
   revalidatePath(`/projects/${projectId}`);
   revalidatePath("/my-work");
   revalidatePath("/dashboard");
+}
+
+export async function updateTaskAssignees(taskId: string, assigneeIds: string[]) {
+  const ctx = await getWorkspaceContext();
+  assertPermission(ctx, "tasks.assign", "You do not have permission to assign tasks.");
+  const supabase = await createClient();
+
+  const uniqueRequested = Array.from(
+    new Set(assigneeIds.map((id) => String(id).trim()).filter(Boolean))
+  );
+
+  const { data: task, error: taskErr } = await supabase
+    .from("tasks")
+    .select("id, title, project_id, priority")
+    .eq("id", taskId)
+    .eq("organization_id", ctx.organizationId)
+    .maybeSingle();
+  if (taskErr || !task) throw new Error("Task not found.");
+
+  let validatedIds: string[] = [];
+  if (uniqueRequested.length > 0) {
+    const { data: validMembers } = await supabase
+      .from("memberships")
+      .select("user_id, role")
+      .eq("organization_id", ctx.organizationId)
+      .in("user_id", uniqueRequested);
+    const allowedSet = new Set(
+      (validMembers ?? [])
+        .filter((m) => m.role !== "client")
+        .map((m) => String(m.user_id))
+    );
+    validatedIds = uniqueRequested.filter((uid) => allowedSet.has(uid));
+    if (validatedIds.length !== uniqueRequested.length) {
+      throw new Error("One or more selected assignees are not authorized workspace members.");
+    }
+  }
+
+  const { data: existingRows } = await supabase
+    .from("task_assignments")
+    .select("assigned_user_id")
+    .eq("organization_id", ctx.organizationId)
+    .eq("task_id", taskId);
+  const existingSet = new Set(
+    (existingRows ?? []).map((r) => String(r.assigned_user_id))
+  );
+
+  const toAdd = validatedIds.filter((uid) => !existingSet.has(uid));
+  const toRemove = Array.from(existingSet).filter(
+    (uid) => !validatedIds.includes(uid)
+  );
+
+  if (toAdd.length > 0) {
+    const { error: addErr } = await supabase.from("task_assignments").upsert(
+      toAdd.map((uid) => ({
+        organization_id: ctx.organizationId,
+        task_id: taskId,
+        assigned_user_id: uid,
+        assigned_by_user_id: ctx.user.id,
+      })),
+      { onConflict: "task_id,assigned_user_id" }
+    );
+    if (addErr) throw new Error("Unable to add task assignees.");
+  }
+
+  if (toRemove.length > 0) {
+    await supabase
+      .from("task_assignments")
+      .delete()
+      .eq("organization_id", ctx.organizationId)
+      .eq("task_id", taskId)
+      .in("assigned_user_id", toRemove);
+  }
+
+  await supabase
+    .from("tasks")
+    .update({ assignee_id: validatedIds[0] ?? null })
+    .eq("id", taskId)
+    .eq("organization_id", ctx.organizationId);
+
+  const notifyNew = toAdd.filter((uid) => uid !== ctx.user.id);
+  if (notifyNew.length > 0) {
+    await supabase.from("notifications").insert(
+      notifyNew.map((uid) => ({
+        organization_id: ctx.organizationId,
+        user_id: uid,
+        title: "New task assigned",
+        body: `You have been assigned a new task: "${task.title}" (${task.priority} priority).`,
+      }))
+    );
+  }
+
+  revalidatePath("/tasks");
+  revalidatePath(`/projects/${task.project_id}`);
+  revalidatePath("/my-work");
+  revalidatePath("/dashboard");
+  return { taskId, assigneeIds: validatedIds };
 }
 
 export async function updateTaskStatus(taskId: string, status: string) {

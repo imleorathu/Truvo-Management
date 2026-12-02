@@ -10,6 +10,7 @@ export type TaskRecord = {
   status: string;
   priority: string;
   assignee_id: string | null;
+  assignee_ids?: string[];
   reviewer_id: string | null;
   start_date: string | null;
   due_date: string | null;
@@ -62,7 +63,7 @@ export type TaskChecklistCommentItem = {
 export type TasksPageData = {
   tasks: TaskRecord[];
   projects: { id: string; title: string }[];
-  members: { id: string; name: string; avatarUrl?: string | null }[];
+  members: { id: string; name: string; role?: string; avatarUrl?: string | null }[];
   checklists: TaskChecklistItem[];
   checklistCompletions: TaskChecklistCompletionItem[];
   checklistComments: TaskChecklistCommentItem[];

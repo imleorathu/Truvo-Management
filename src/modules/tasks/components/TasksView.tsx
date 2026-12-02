@@ -28,6 +28,7 @@ import {
   formatShortDateTimeInTz,
 } from "@/utils";
 import {
+  Check,
   CheckSquare,
   LayoutGrid,
   List,
@@ -72,7 +73,7 @@ export function TasksView({
 }: {
   tasks: TaskRecord[];
   projects: { id: string; title: string }[];
-  members: { id: string; name: string; avatarUrl?: string | null }[];
+  members: { id: string; name: string; role?: string; avatarUrl?: string | null }[];
   checklists: TaskChecklistItem[];
   checklistCompletions?: TaskChecklistCompletionItem[];
   checklistComments?: TaskChecklistCommentItem[];
@@ -100,6 +101,24 @@ export function TasksView({
   const [newCheckText, setNewCheckText] = useState("");
   const [newCommentText, setNewCommentText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [selectedAssigneeIds, setSelectedAssigneeIds] = useState<string[]>([]);
+  const [assigneeSearch, setAssigneeSearch] = useState("");
+
+  const filteredAssignableMembers = useMemo(() => {
+    const q = assigneeSearch.trim().toLowerCase();
+    if (!q) return members;
+    return members.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        (m.role ?? "").toLowerCase().includes(q)
+    );
+  }, [members, assigneeSearch]);
+
+  function toggleAssigneeSelection(id: string) {
+    setSelectedAssigneeIds((prev) =>
+      prev.includes(id) ? prev.filter((uid) => uid !== id) : [...prev, id]
+    );
+  }
 
   const projectMap = useMemo(
     () => Object.fromEntries(projects.map((p) => [p.id, p.title])),
@@ -120,6 +139,8 @@ export function TasksView({
     try {
       await createTask(formData);
       toast.success("Task created.");
+      setSelectedAssigneeIds([]);
+      setAssigneeSearch("");
       setShowCreate(false);
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : "Failed to create task.");
@@ -239,16 +260,91 @@ export function TasksView({
                       ))}
                     </Select>
                   </div>
-                  <div>
-                    <FieldLabel>Assignee</FieldLabel>
-                    <Select name="assignee_id" defaultValue="">
-                      <option value="">Unassigned</option>
-                      {members.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </Select>
+                  <div className="md:col-span-3 rounded-[10px] border border-line bg-surface-muted/40 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <FieldLabel>Assignees (Multiple allowed)</FieldLabel>
+                        <p className="text-[11px] text-muted">
+                          Select one or more connected workspace members (any role). Each assignee receives this task in My Work.
+                        </p>
+                      </div>
+                      <span className="font-mono text-[11px] text-brand">
+                        {selectedAssigneeIds.length} selected
+                      </span>
+                    </div>
+
+                    {selectedAssigneeIds.map((uid) => (
+                      <input key={uid} type="hidden" name="assignee_ids" value={uid} />
+                    ))}
+
+                    {selectedAssigneeIds.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {selectedAssigneeIds.map((uid) => {
+                          const m = members.find((item) => item.id === uid);
+                          if (!m) return null;
+                          return (
+                            <span
+                              key={uid}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand/[0.08] py-1 pl-1.5 pr-2.5 text-[12px] font-medium text-ink"
+                            >
+                              <UserAvatar userId={m.id} src={m.avatarUrl} name={m.name} size="xs" />
+                              <span>{m.name}</span>
+                              <button
+                                type="button"
+                                onClick={() => toggleAssigneeSelection(uid)}
+                                aria-label={`Remove ${m.name}`}
+                                className="rounded-full p-0.5 text-muted hover:text-ink"
+                              >
+                                <X size={12} />
+                              </button>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="relative mt-3">
+                      <Search
+                        size={14}
+                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+                      />
+                      <Input
+                        value={assigneeSearch}
+                        onChange={(e) => setAssigneeSearch(e.target.value)}
+                        placeholder="Search workspace members by name or role..."
+                        aria-label="Search task assignees"
+                        className="h-9 pl-9 text-xs"
+                      />
+                    </div>
+
+                    <div className="mt-2.5 grid max-h-44 gap-1.5 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+                      {filteredAssignableMembers.map((m) => {
+                        const isSelected = selectedAssigneeIds.includes(m.id);
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => toggleAssigneeSelection(m.id)}
+                            className={`flex items-center justify-between gap-2 rounded-[8px] border px-2.5 py-2 text-left text-[12px] transition-colors ${
+                              isSelected
+                                ? "border-brand bg-brand/[0.08] text-ink"
+                                : "border-line bg-surface text-ink hover:border-brand/40"
+                            }`}
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <UserAvatar userId={m.id} src={m.avatarUrl} name={m.name} size="xs" />
+                              <div className="min-w-0">
+                                <div className="truncate font-medium">{m.name}</div>
+                                <div className="truncate text-[10px] capitalize text-muted">
+                                  {(m.role ?? "member").replaceAll("_", " ")}
+                                </div>
+                              </div>
+                            </div>
+                            {isSelected && <Check size={14} className="shrink-0 text-brand" />}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                   <div>
                     <FieldLabel>Reviewer</FieldLabel>

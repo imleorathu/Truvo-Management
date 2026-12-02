@@ -31,6 +31,7 @@ export async function getTasksPageData(
 
   const [
     tasksRes,
+    taskAssignmentsRes,
     projectsRes,
     membersRes,
     checkRes,
@@ -46,6 +47,14 @@ export async function getTasksPageData(
         .eq("organization_id", ctx.organizationId)
         .order("created_at", { ascending: false })
         .limit(300),
+    ),
+    readOrganizationRows(
+      ctx,
+      supabase
+        .from("task_assignments")
+        .select("task_id, assigned_user_id")
+        .eq("organization_id", ctx.organizationId)
+        .limit(1000),
     ),
     readOrganizationRows(
       ctx,
@@ -113,8 +122,29 @@ export async function getTasksPageData(
     .map((m) => ({
       id: m.user_id,
       name: m.profiles?.full_name ?? "Team member",
+      role: m.role,
       avatarUrl: m.profiles?.avatar_url ?? null,
     }));
+
+  const assigneesByTask = new Map<string, Set<string>>();
+  for (const row of (taskAssignmentsRes.data ?? []) as Array<{
+    task_id: string;
+    assigned_user_id: string;
+  }>) {
+    const tid = String(row.task_id);
+    const set = assigneesByTask.get(tid) ?? new Set<string>();
+    set.add(String(row.assigned_user_id));
+    assigneesByTask.set(tid, set);
+  }
+
+  const tasksWithAssignees = ((tasksRes.data ?? []) as TaskRecord[]).map((t) => {
+    const set = new Set<string>(assigneesByTask.get(t.id) ?? []);
+    if (t.assignee_id) set.add(t.assignee_id);
+    return {
+      ...t,
+      assignee_ids: Array.from(set),
+    };
+  });
 
   const avatarById = new Map(members.map((m) => [m.id, m.avatarUrl]));
   const nameById = new Map(members.map((m) => [m.id, m.name]));
@@ -147,7 +177,7 @@ export async function getTasksPageData(
   }));
 
   return {
-    tasks: (tasksRes.data ?? []) as TaskRecord[],
+    tasks: tasksWithAssignees,
     projects: (projectsRes.data ?? []) as { id: string; title: string }[],
     members,
     checklists: (checkRes.data ?? []) as TaskChecklistItem[],

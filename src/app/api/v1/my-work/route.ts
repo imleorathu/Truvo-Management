@@ -8,7 +8,7 @@ const NO_STORE_HEADERS = {
   "Cache-Control": "private, no-store, max-age=0",
 };
 
-export async function GET(request: Request) {
+export async function GET() {
   const requestId = createRequestId();
   const startedAt = Date.now();
   try {
@@ -28,10 +28,7 @@ export async function GET(request: Request) {
     const denied = enforceApiPermission(ctx, "tasks.view");
     if (denied) return denied;
 
-    const tasks = await getMyWorkTasks(
-      ctx,
-      new URL(request.url).searchParams.get("scope") === "personal",
-    );
+    const tasks = await getMyWorkTasks(ctx);
     return NextResponse.json(
       { tasks, requestId },
       { headers: NO_STORE_HEADERS },

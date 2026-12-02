@@ -49,6 +49,7 @@ const createTaskSchema = z.object({
   title: z.string().trim().min(2).max(255),
   description: z.string().max(10000).optional(),
   assigneeId: z.string().uuid().optional(),
+  assigneeIds: z.array(z.string().uuid()).max(100).default([]),
   status: z
     .enum(["todo", "in_progress", "in_review", "done", "blocked"])
     .default("todo"),
@@ -625,6 +626,14 @@ export async function registerDomainRoutes(
           parsed.error.flatten(),
         );
       }
+      const allAssigneeIds = Array.from(
+        new Set([
+          ...(parsed.data.assigneeId ? [parsed.data.assigneeId] : []),
+          ...(parsed.data.assigneeIds ?? []),
+        ]),
+      );
+      const primaryAssigneeId = allAssigneeIds[0] ?? null;
+
       const id = generateId();
       await withTransaction(async (connection) => {
         await connection.execute(
@@ -639,7 +648,7 @@ export async function registerDomainRoutes(
             id,
             organizationId: request.auth!.organizationId,
             projectId: parsed.data.projectId ?? null,
-            assigneeId: parsed.data.assigneeId ?? null,
+            assigneeId: primaryAssigneeId,
             reporterId: request.auth!.userId,
             title: parsed.data.title,
             description: parsed.data.description ?? null,
@@ -650,29 +659,35 @@ export async function registerDomainRoutes(
           },
         );
 
-        if (parsed.data.assigneeId) {
+        for (const uid of allAssigneeIds) {
           await connection.execute(
-            `INSERT INTO task_assignments (id, organization_id, task_id, assigned_user_id, assigned_by_user_id)
-             VALUES (:id, :organizationId, :taskId, :assignedUserId, :assignedBy)`,
+            `MERGE INTO task_assignments dst
+             USING (SELECT :taskId AS task_id, :assignedUserId AS assigned_user_id FROM dual) src
+                ON (dst.task_id = src.task_id AND dst.assigned_user_id = src.assigned_user_id)
+             WHEN NOT MATCHED THEN
+               INSERT (id, organization_id, task_id, assigned_user_id, assigned_by_user_id)
+               VALUES (:id, :organizationId, :taskId, :assignedUserId, :assignedBy)`,
             {
               id: generateId(),
               organizationId: request.auth!.organizationId,
               taskId: id,
-              assignedUserId: parsed.data.assigneeId,
+              assignedUserId: uid,
               assignedBy: request.auth!.userId,
             },
           );
-          await connection.execute(
-            `INSERT INTO notifications (id, organization_id, user_id, title, body, link_url)
-             VALUES (:id, :organizationId, :userId, :title, :body, '/tasks')`,
-            {
-              id: generateId(),
-              organizationId: request.auth!.organizationId,
-              userId: parsed.data.assigneeId,
-              title: "New task assigned",
-              body: `You were assigned "${parsed.data.title}" (${parsed.data.priority} priority).`,
-            },
-          );
+          if (uid !== request.auth!.userId) {
+            await connection.execute(
+              `INSERT INTO notifications (id, organization_id, user_id, title, body, link_url)
+               VALUES (:id, :organizationId, :userId, :title, :body, '/my-work')`,
+              {
+                id: generateId(),
+                organizationId: request.auth!.organizationId,
+                userId: uid,
+                title: "New task assigned",
+                body: `You have been assigned a new task: "${parsed.data.title}" (${parsed.data.priority} priority).`,
+              },
+            );
+          }
         }
       });
 
