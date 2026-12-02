@@ -247,7 +247,7 @@ const DEPARTMENT_MANAGER_PERMISSIONS: Permission[] = [
   "leave.approve",
 ];
 
-// 5. Account Manager: Workspace Read | Delivery & Ops Clients & Projects | Finance None | Admin None | Portal None
+// 5. Account Manager: Workspace Read | Delivery & Ops Clients & Projects + Assigned Tasks | Finance None | Admin None | Portal None
 const ACCOUNT_MANAGER_PERMISSIONS: Permission[] = [
   "dashboard.view",
   "dashboard.account.view",
@@ -256,6 +256,8 @@ const ACCOUNT_MANAGER_PERMISSIONS: Permission[] = [
   "projects.view",
   "projects.create",
   "projects.edit",
+  "tasks.view",
+  "tasks.complete",
   "campaigns.view",
   "calendar.view",
   "approvals.view",

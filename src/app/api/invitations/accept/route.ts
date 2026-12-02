@@ -247,6 +247,43 @@ export async function POST(request: Request) {
     }
   }
 
+  // 3b. If an existing user had an empty single-user personal bootstrap workspace
+  // (e.g. truvo-<uid8> or truvo-workspace-* with 0 projects & 0 tasks), detach it
+  // so they land cleanly in the invited shared organization without split workspaces.
+  const { data: allUserMems } = await admin
+    .from("memberships")
+    .select("id, organization_id, organizations(id, slug)")
+    .eq("user_id", userId);
+  const personalPrefix8 = `truvo-${userId.slice(0, 8)}`;
+  for (const mem of (allUserMems ?? []) as unknown as Array<{
+    id: string;
+    organization_id: string;
+    organizations: { id: string; slug: string } | null;
+  }>) {
+    if (mem.organization_id === invite.organization_id) continue;
+    const slug = (mem.organizations?.slug ?? "").toLowerCase();
+    if (!slug.startsWith("truvo-workspace-") && slug !== personalPrefix8) continue;
+    const [{ count: memCount }, { count: projCount }, { count: taskCount }] =
+      await Promise.all([
+        admin
+          .from("memberships")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", mem.organization_id),
+        admin
+          .from("projects")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", mem.organization_id),
+        admin
+          .from("tasks")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", mem.organization_id),
+      ]);
+    if ((memCount ?? 0) <= 1 && (projCount ?? 0) === 0 && (taskCount ?? 0) === 0) {
+      await admin.from("memberships").delete().eq("id", mem.id);
+      await admin.from("organizations").delete().eq("id", mem.organization_id);
+    }
+  }
+
   if (existingMembership && !existingMembership.department_id && invite.department_id && invite.role !== "client") {
     const { error: assignmentError } = await admin.from("memberships").update({
       department_id: invite.department_id,

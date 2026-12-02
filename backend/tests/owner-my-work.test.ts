@@ -5,6 +5,10 @@ const state = vi.hoisted(() => ({
   calls: [] as { table: string; filters: [string, unknown][] }[],
 }));
 
+vi.mock("@/services/supabase/admin", () => ({
+  createAdminClient: () => null,
+}));
+
 vi.mock("@/services/supabase/server", () => ({
   createClient: async () => ({
     from: (table: string) => {

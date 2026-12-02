@@ -175,6 +175,7 @@ export const ROLE_DASHBOARD_LAYOUTS: Record<
     "myWorkSummary",
     "clientPortfolio",
     "projectHealth",
+    "taskMonitoring",
     "trendChart",
     "attendanceOverview",
     "workLogOverview",

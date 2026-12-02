@@ -318,12 +318,7 @@ export async function getDashboardData(
   const allMembers: DashboardMemberRow[] = (
     (membersRes.data ?? []) as unknown as MemberJoin[]
   )
-    .filter(
-      (m) =>
-        m.role !== "client" &&
-        (ctx.role !== "department_manager" ||
-          Boolean(m.department_id && deptMap[m.department_id])),
-    )
+    .filter((m) => m.role !== "client")
     .map((m) => ({
       user_id: m.user_id,
       role: m.role,
@@ -350,7 +345,14 @@ export async function getDashboardData(
     task_id: string;
     assigned_user_id: string;
   }>;
-  if (isMemberOnly && adminClient && authorizedTaskIds.length > 0) {
+  const isTaskAssignmentLeader = [
+    "owner",
+    "admin",
+    "project_manager",
+    "department_manager",
+    "account_manager",
+  ].includes(ctx.role);
+  if (!isTaskAssignmentLeader && adminClient && authorizedTaskIds.length > 0) {
     const collabRes = await adminClient
       .from("task_assignments")
       .select("task_id, assigned_user_id")

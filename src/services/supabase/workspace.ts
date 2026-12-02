@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "./server";
+import { createAdminClient } from "./admin";
 import {
   resolveDashboardPreset,
   resolvePermissionsForRoles,
@@ -78,15 +79,42 @@ export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => 
   }
 
   const rows = (membershipsRes.data ?? []) as unknown as MembershipRow[];
-  const isBootstrapPersonalOrg = (row: MembershipRow) => {
-    const slug = row.organizations?.slug ?? "";
-    return slug.startsWith("truvo-workspace-");
+  const personalPrefix8 = `truvo-${userId.slice(0, 8)}`;
+  const isBootstrapPersonalSlug = (row: MembershipRow) => {
+    const slug = (row.organizations?.slug ?? "").toLowerCase();
+    return slug.startsWith("truvo-workspace-") || slug === personalPrefix8;
   };
-  // Always prefer a shared organization over an auto-generated single-user bootstrap workspace
+
+  // When a user belongs to multiple organizations (e.g. an older personal signup org
+  // plus a shared invited workspace), ALWAYS prefer the shared multi-member organization
+  // over a single-user bootstrap org.
+  const memberCounts = new Map<string, number>();
+  if (rows.length > 1) {
+    const orgIds = Array.from(new Set(rows.map((r) => r.organization_id)));
+    const countClient = createAdminClient() ?? supabase;
+    const { data: orgMems } = await countClient
+      .from("memberships")
+      .select("organization_id")
+      .in("organization_id", orgIds);
+    for (const m of orgMems ?? []) {
+      const oid = String(m.organization_id);
+      memberCounts.set(oid, (memberCounts.get(oid) ?? 0) + 1);
+    }
+  }
+
   const sortedRows = [...rows].sort((a, b) => {
-    const aPersonal = isBootstrapPersonalOrg(a) ? 1 : 0;
-    const bPersonal = isBootstrapPersonalOrg(b) ? 1 : 0;
-    return aPersonal - bPersonal;
+    const aShared = (memberCounts.get(a.organization_id) ?? 1) > 1 ? 0 : 1;
+    const bShared = (memberCounts.get(b.organization_id) ?? 1) > 1 ? 0 : 1;
+    if (aShared !== bShared) return aShared - bShared;
+
+    const aPersonal = isBootstrapPersonalSlug(a) ? 1 : 0;
+    const bPersonal = isBootstrapPersonalSlug(b) ? 1 : 0;
+    if (aPersonal !== bPersonal) return aPersonal - bPersonal;
+
+    return (
+      (memberCounts.get(b.organization_id) ?? 1) -
+      (memberCounts.get(a.organization_id) ?? 1)
+    );
   });
   const primary = sortedRows[0];
   if (!primary?.organization_id) redirect("/login?setup=workspace");
