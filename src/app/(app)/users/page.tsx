@@ -20,10 +20,10 @@ export default async function UsersPage() {
   const supabase = await createClient();
   const isAdmin = ["owner", "admin"].includes(ctx.role);
 
-  const [membersRes, invitesRes, clientsRes, deletedAuditRes, tasksRes] = await Promise.all([
+  const [membersRes, invitesRes, clientsRes, deletedAuditRes, tasksRes, departmentsRes] = await Promise.all([
     supabase
       .from("memberships")
-      .select("id, user_id, role, created_at, profiles(full_name, avatar_url, job_title)")
+      .select("id, user_id, role, department_id, created_at, profiles(full_name, avatar_url, job_title)")
       .eq("organization_id", ctx.organizationId)
       .order("created_at", { ascending: true })
       .limit(200),
@@ -53,6 +53,7 @@ export default async function UsersPage() {
       .eq("organization_id", ctx.organizationId)
       .not("assignee_id", "is", null)
       .limit(1000),
+    supabase.from("departments").select("id,name").eq("organization_id", ctx.organizationId),
   ]);
 
   const taskCountByUser = new Map<string, number>();
@@ -66,6 +67,7 @@ export default async function UsersPage() {
     id: string;
     user_id: string;
     role: string;
+    department_id: string | null;
     created_at: string;
     profiles: { full_name: string | null; avatar_url: string | null; job_title: string | null } | null;
   };
@@ -94,6 +96,7 @@ export default async function UsersPage() {
       emailByUserId.get(m.user_id) ??
       (m.user_id === ctx.user.id ? ctx.user.email ?? "owner@truvo.agency" : "member@truvo.agency"),
     jobTitle: m.profiles?.job_title ?? null,
+    departmentName: departmentsRes.data?.find((d) => d.id === m.department_id)?.name ?? null,
     role: m.role,
     joinedLabel: format(new Date(m.created_at), "dd MMM yyyy"),
     assignedTaskCount: taskCountByUser.get(m.user_id) ?? 0,

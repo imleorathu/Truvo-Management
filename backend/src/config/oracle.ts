@@ -19,8 +19,10 @@ export function buildOraclePoolAttributes(env: BackendEnv): oracledb.PoolAttribu
     poolMax: env.ORACLE_POOL_MAX,
     poolIncrement: env.ORACLE_POOL_INCREMENT,
     poolTimeout: env.ORACLE_POOL_TIMEOUT,
+    poolPingInterval: 60,
     queueTimeout: 10000,
-    stmtCacheSize: 30,
+    stmtCacheSize: 60,
+    enableStatistics: true,
   };
 
   if (env.ORACLE_WALLET_DIR) {
@@ -56,6 +58,7 @@ export async function withConnection<T>(
   fn: (connection: oracledb.Connection) => Promise<T>
 ): Promise<T> {
   const connection = await getOraclePool().getConnection();
+  connection.callTimeout = 15000;
   try {
     return await fn(connection);
   } finally {

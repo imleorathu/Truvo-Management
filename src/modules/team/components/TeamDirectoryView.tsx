@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Building2, Calendar, Mail, X } from "lucide-react";
-import { Card, StatusPill } from "@/components/ui";
+import { Card, Select, StatusPill } from "@/components/ui";
 
 export interface TeamMemberCardItem {
   id: string;
@@ -61,17 +61,24 @@ export function TeamDirectoryView({
   members,
   canViewRates,
   organizationName,
+  initialMemberId,
 }: {
+  initialMemberId?: string;
   members: TeamMemberCardItem[];
   canViewRates: boolean;
   organizationName: string;
 }) {
-  const [selected, setSelected] = useState<TeamMemberCardItem | null>(null);
+  const [departmentFilter, setDepartmentFilter] = useState("");
+  const departmentNames = Array.from(new Set(members.map((m) => m.departmentName).filter((name): name is string => Boolean(name)))).sort();
+  const [selected, setSelected] = useState<TeamMemberCardItem | null>(() => members.find((m) => m.userId === initialMemberId) ?? null);
 
   return (
     <>
+      <Select aria-label="Filter members by department" className="mb-4 max-w-sm" value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)}>
+        <option value="">All departments</option><option value="__none">No department</option>{departmentNames.map((name) => <option key={name} value={name}>{name}</option>)}
+      </Select>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {members.map((m) => (
+        {members.filter((m) => !departmentFilter || (departmentFilter === "__none" ? !m.departmentName : m.departmentName === departmentFilter)).map((m) => (
           <button
             key={m.id}
             type="button"

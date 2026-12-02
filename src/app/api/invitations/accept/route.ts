@@ -223,7 +223,7 @@ export async function POST(request: Request) {
   // Never fail silently — if membership insertion fails, return an error immediately.
   const { data: existingMembership } = await admin
     .from("memberships")
-    .select("id")
+    .select("id, department_id")
     .eq("organization_id", invite.organization_id)
     .eq("user_id", userId)
     .maybeSingle();
@@ -235,6 +235,8 @@ export async function POST(request: Request) {
         organization_id: invite.organization_id,
         user_id: userId,
         role: invite.role,
+        department_id: invite.role === "client" ? null : invite.department_id,
+        department_joined_at: invite.department_id && invite.role !== "client" ? new Date().toISOString() : null,
       });
 
     if (membershipErr) {
@@ -243,6 +245,14 @@ export async function POST(request: Request) {
         { status: 500 }
       );
     }
+  }
+
+  if (existingMembership && !existingMembership.department_id && invite.department_id && invite.role !== "client") {
+    const { error: assignmentError } = await admin.from("memberships").update({
+      department_id: invite.department_id,
+      department_joined_at: new Date().toISOString(),
+    }).eq("id", existingMembership.id).eq("organization_id", invite.organization_id).is("department_id", null);
+    if (assignmentError) return NextResponse.json({ error: "Unable to synchronize invited department assignment." }, { status: 500 });
   }
 
   // 4. Attach client portal association if Client invite

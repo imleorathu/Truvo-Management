@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { BackendEnv } from "../config/env.js";
-import { executeStatement, queryRows } from "../config/oracle.js";
+import { executeStatement, queryRows, withTransaction } from "../config/oracle.js";
 import {
   createAuthMiddleware,
   requireRole,
@@ -49,13 +49,6 @@ const workLogSchema = z.object({
   description: z.string().trim().min(1).max(1000),
   durationMinutes: z.number().int().min(1).max(1440),
   billable: z.boolean().default(true),
-});
-
-const departmentSchema = z.object({
-  name: z.string().trim().min(2).max(160),
-  slug: z.string().trim().min(2).max(120),
-  color: z.string().trim().max(32).default("#FA3002"),
-  description: z.string().max(1000).optional(),
 });
 
 export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv) {
@@ -111,52 +104,54 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
         throw new ValidationError("Admins cannot delete other Admins.");
       }
 
-      await executeStatement(
-        `UPDATE projects SET lead_id = NULL WHERE organization_id = :organizationId AND lead_id = :targetUserId`,
-        { organizationId: actor.organizationId, targetUserId }
-      );
-      await executeStatement(
-        `UPDATE tasks SET assignee_id = NULL WHERE organization_id = :organizationId AND assignee_id = :targetUserId`,
-        { organizationId: actor.organizationId, targetUserId }
-      );
-      await executeStatement(
-        `DELETE FROM task_assignments WHERE organization_id = :organizationId AND assigned_user_id = :targetUserId`,
-        { organizationId: actor.organizationId, targetUserId }
-      );
-      await executeStatement(
-        `DELETE FROM notifications WHERE organization_id = :organizationId AND user_id = :targetUserId`,
-        { organizationId: actor.organizationId, targetUserId }
-      );
-      await executeStatement(
-        `DELETE FROM memberships WHERE organization_id = :organizationId AND user_id = :targetUserId`,
-        { organizationId: actor.organizationId, targetUserId }
-      );
-      await executeStatement(
-        `DELETE FROM user_sessions WHERE user_id = :targetUserId`,
-        { targetUserId }
-      );
-      await executeStatement(
-        `DELETE FROM auth_users
-          WHERE id = :targetUserId
-            AND NOT EXISTS (SELECT 1 FROM memberships WHERE user_id = :targetUserId)`,
-        { targetUserId }
-      );
-      await executeStatement(
-        `INSERT INTO activity_logs (id, organization_id, actor_id, action, entity_type, entity_id, metadata)
-         VALUES (:id, :organizationId, :actorId, 'user.deleted', 'user', :targetUserId, :metadata)`,
-        {
-          id: generateId(),
-          organizationId: actor.organizationId,
-          actorId: actor.userId,
-          targetUserId,
-          metadata: JSON.stringify({
-            deleted_user_id: targetUserId,
-            deleted_email: target.EMAIL,
-            deleted_role: target.ROLE,
-            actor_role: actor.role,
-          }),
-        }
-      );
+      await withTransaction(async (connection) => {
+        await connection.execute(
+          `UPDATE projects SET lead_id = NULL WHERE organization_id = :organizationId AND lead_id = :targetUserId`,
+          { organizationId: actor.organizationId, targetUserId }
+        );
+        await connection.execute(
+          `UPDATE tasks SET assignee_id = NULL WHERE organization_id = :organizationId AND assignee_id = :targetUserId`,
+          { organizationId: actor.organizationId, targetUserId }
+        );
+        await connection.execute(
+          `DELETE FROM task_assignments WHERE organization_id = :organizationId AND assigned_user_id = :targetUserId`,
+          { organizationId: actor.organizationId, targetUserId }
+        );
+        await connection.execute(
+          `DELETE FROM notifications WHERE organization_id = :organizationId AND user_id = :targetUserId`,
+          { organizationId: actor.organizationId, targetUserId }
+        );
+        await connection.execute(
+          `DELETE FROM memberships WHERE organization_id = :organizationId AND user_id = :targetUserId`,
+          { organizationId: actor.organizationId, targetUserId }
+        );
+        await connection.execute(
+          `DELETE FROM user_sessions WHERE user_id = :targetUserId`,
+          { targetUserId }
+        );
+        await connection.execute(
+          `DELETE FROM auth_users
+            WHERE id = :targetUserId
+              AND NOT EXISTS (SELECT 1 FROM memberships WHERE user_id = :targetUserId)`,
+          { targetUserId }
+        );
+        await connection.execute(
+          `INSERT INTO activity_logs (id, organization_id, actor_id, action, entity_type, entity_id, metadata)
+           VALUES (:id, :organizationId, :actorId, 'user.deleted', 'user', :targetUserId, :metadata)`,
+          {
+            id: generateId(),
+            organizationId: actor.organizationId,
+            actorId: actor.userId,
+            targetUserId,
+            metadata: JSON.stringify({
+              deleted_user_id: targetUserId,
+              deleted_email: target.EMAIL,
+              deleted_role: target.ROLE,
+              actor_role: actor.role,
+            }),
+          }
+        );
+      });
 
       return { ok: true, deletedUserId: targetUserId, message: "User successfully deleted." };
     }
@@ -184,43 +179,6 @@ export async function registerDomainRoutes(app: FastifyInstance, env: BackendEnv
     );
     return { data: rows[0] ?? null };
   });
-
-  // 3. Departments
-  app.get("/api/v1/departments", { preHandler: [requireAuth] }, async (request) => {
-    const rows = await queryRows(
-      `SELECT id, name, slug, color, description, lead_user_id, created_at
-         FROM departments
-        WHERE organization_id = :organizationId
-        ORDER BY name ASC`,
-      { organizationId: request.auth!.organizationId }
-    );
-    return { data: rows };
-  });
-
-  app.post(
-    "/api/v1/departments",
-    { preHandler: [requireAuth, requireRole("admin")] },
-    async (request, reply) => {
-      const parsed = departmentSchema.safeParse(request.body);
-      if (!parsed.success) {
-        throw new ValidationError("Invalid department payload", parsed.error.flatten());
-      }
-      const id = generateId();
-      await executeStatement(
-        `INSERT INTO departments (id, organization_id, name, slug, color, description)
-         VALUES (:id, :organizationId, :name, :slug, :color, :description)`,
-        {
-          id,
-          organizationId: request.auth!.organizationId,
-          name: parsed.data.name,
-          slug: parsed.data.slug.toLowerCase(),
-          color: parsed.data.color,
-          description: parsed.data.description ?? null,
-        }
-      );
-      return reply.status(201).send({ id, ...parsed.data });
-    }
-  );
 
   // 4. Projects
   app.get("/api/v1/projects", { preHandler: [requireAuth] }, async (request) => {

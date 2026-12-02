@@ -239,14 +239,8 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
             </div>
             <div>
               <FieldLabel>Department</FieldLabel>
-              <Select name="department_id" defaultValue={profile.department_id ?? ""}>
-                <option value="">No department</option>
-                {departments.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </Select>
+              <Input readOnly value={departments.find((d) => d.id === profile.department_id)?.name ?? "No department"} />
+              <p className="mt-1 text-xs text-muted">Managed through Departments.</p>
             </div>
             <div>
               <FieldLabel>Availability status</FieldLabel>

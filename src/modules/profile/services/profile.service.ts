@@ -9,7 +9,7 @@ export async function getProfilePageData(
   const supabase = await createClient();
   const monthStart = `${getLocalWorkDate().slice(0, 7)}-01`;
 
-  const [profileRes, deptsRes, activityRes, tasksRes, attendanceRes, timeRes] =
+  const [profileRes, deptsRes, activityRes, tasksRes, attendanceRes, timeRes, membershipRes] =
     await Promise.all([
       supabase
         .from("profiles")
@@ -47,6 +47,7 @@ export async function getProfilePageData(
         .eq("organization_id", ctx.organizationId)
         .eq("user_id", ctx.user.id)
         .gte("work_date", monthStart),
+      supabase.from("memberships").select("department_id").eq("organization_id", ctx.organizationId).eq("user_id", ctx.user.id).maybeSingle(),
     ]);
 
   const raw = profileRes.data as {
@@ -76,7 +77,7 @@ export async function getProfilePageData(
       avatar_url: raw?.avatar_url ?? null,
       bio: raw?.bio ?? null,
       job_title: raw?.job_title ?? null,
-      department_id: raw?.department_id ?? null,
+      department_id: membershipRes.data?.department_id ?? null,
       hourly_rate: raw?.hourly_rate != null ? Number(raw.hourly_rate) : null,
       availability_status: raw?.availability_status ?? "available",
       weekly_capacity_hours: Number(raw?.weekly_capacity_hours ?? 40),

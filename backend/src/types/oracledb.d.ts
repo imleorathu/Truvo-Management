@@ -11,8 +11,10 @@ declare module "oracledb" {
       poolMax?: number;
       poolIncrement?: number;
       poolTimeout?: number;
+      poolPingInterval?: number;
       queueTimeout?: number;
       stmtCacheSize?: number;
+      enableStatistics?: boolean;
     }
 
     export type BindParameters = Record<string, unknown> | unknown[];
@@ -28,6 +30,7 @@ declare module "oracledb" {
     }
 
     export interface Connection {
+      callTimeout?: number;
       execute<T = unknown>(
         sql: string,
         bindParams?: BindParameters,

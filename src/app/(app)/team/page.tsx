@@ -11,7 +11,7 @@ import {
   type TeamMemberCardItem,
 } from "@/modules/team/components/TeamDirectoryView";
 
-export default async function TeamPage() {
+export default async function TeamPage({ searchParams }: { searchParams: Promise<{ member?: string }> }) {
   const ctx = await getWorkspaceContext();
   requireInternalAccess(ctx);
   const supabase = await createClient();
@@ -20,7 +20,7 @@ export default async function TeamPage() {
     supabase
       .from("memberships")
       .select(
-        "id, user_id, role, department, created_at, profiles(full_name, avatar_url, bio, job_title, department_id, skills, availability_status, weekly_capacity_hours, hourly_rate)"
+        "id, user_id, role, department, department_id, created_at, profiles(full_name, avatar_url, bio, job_title, department_id, skills, availability_status, weekly_capacity_hours, hourly_rate)"
       )
       .eq("organization_id", ctx.organizationId)
       .order("created_at", { ascending: true })
@@ -41,6 +41,7 @@ export default async function TeamPage() {
     user_id: string;
     role: string;
     department: string | null;
+    department_id: string | null;
     created_at: string;
     profiles: {
       full_name: string | null;
@@ -81,8 +82,7 @@ export default async function TeamPage() {
     jobTitle: m.profiles?.job_title ?? null,
     role: m.role,
     departmentName:
-      (m.profiles?.department_id ? deptNameById.get(m.profiles.department_id) : null) ??
-      m.department ??
+      (m.department_id ? deptNameById.get(m.department_id) : null) ??
       null,
     availabilityStatus: m.profiles?.availability_status ?? "available",
     weeklyCapacityHours: Number(m.profiles?.weekly_capacity_hours ?? 40),
@@ -108,6 +108,7 @@ export default async function TeamPage() {
 
       {/* Interactive Team Directory with Profile Photos & Details Modal */}
       <TeamDirectoryView
+        initialMemberId={(await searchParams).member}
         members={members}
         canViewRates={canViewRates}
         organizationName={ctx.organizationName}
@@ -128,10 +129,8 @@ export default async function TeamPage() {
             </div>
             <div>
               <FieldLabel>Department</FieldLabel>
-              <Select name="department_id" defaultValue={myProfile?.department_id ?? ""}>
-                <option value="">None</option>
-                {(deptsRes.data ?? []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-              </Select>
+              <Input readOnly value={rawMembers.find((m) => m.user_id === ctx.user.id)?.department_id ? deptNameById.get(rawMembers.find((m) => m.user_id === ctx.user.id)!.department_id!) ?? "Assigned" : "No department"} />
+              <p className="mt-1 text-xs text-muted">Managed through Departments.</p>
             </div>
             <div>
               <FieldLabel>Availability</FieldLabel>

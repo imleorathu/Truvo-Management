@@ -14,6 +14,7 @@ export interface ManagedUserRow {
   email: string;
   avatarUrl?: string | null;
   jobTitle: string | null;
+  departmentName?: string | null;
   role: string;
   joinedLabel: string;
   assignedTaskCount?: number;
@@ -109,6 +110,7 @@ export function UserManagementTable({
     return members.filter(
       (m) =>
         m.fullName.toLowerCase().includes(q) ||
+        (m.departmentName?.toLowerCase().includes(q) ?? false) ||
         m.email.toLowerCase().includes(q) ||
         m.role.toLowerCase().includes(q)
     );
@@ -277,7 +279,7 @@ export function UserManagementTable({
                           )}
                         </div>
                         <div className="truncate text-xs text-muted">
-                          {m.email} · {m.jobTitle ?? "Member"} · Joined {m.joinedLabel}
+                          {m.email} · {m.jobTitle ?? "Member"}{m.departmentName ? ` · ${m.departmentName}` : ""} · Joined {m.joinedLabel}
                           {typeof m.assignedTaskCount === "number" && (
                             <span> · {m.assignedTaskCount} assigned {m.assignedTaskCount === 1 ? "task" : "tasks"}</span>
                           )}

@@ -16,6 +16,7 @@ import type {
 } from "../types/project.types";
 
 type MemberJoin = {
+  department_id: string | null;
   user_id: string;
   role: string;
   profiles: {
@@ -25,65 +26,8 @@ type MemberJoin = {
   } | null;
 };
 
-/**
- * Authoritative project visibility predicate enforced on the backend for both
- * `/projects` listing and direct `/projects/[id]` URL access.
- */
-export function canUserAccessProject(params: {
-  role: string;
-  userId: string;
-  userDepartmentId: string | null;
-  project: {
-    id: string;
-    manager_id: string | null;
-    created_by?: string | null;
-    department_id: string | null;
-    client_id: string | null;
-  };
-  memberProjectIds: ReadonlySet<string>;
-  taskProjectIds: ReadonlySet<string>;
-  clientIds: ReadonlySet<string>;
-}): boolean {
-  const {
-    role,
-    userId,
-    userDepartmentId,
-    project,
-    memberProjectIds,
-    taskProjectIds,
-    clientIds,
-  } = params;
-
-  if (role === "owner" || role === "admin") return true;
-
-  if (role === "client") {
-    return Boolean(project.client_id && clientIds.has(project.client_id));
-  }
-
-  if (
-    project.manager_id === userId ||
-    project.created_by === userId ||
-    memberProjectIds.has(project.id)
-  ) {
-    return true;
-  }
-
-  if (role === "department_manager") {
-    return Boolean(
-      userDepartmentId && project.department_id === userDepartmentId
-    );
-  }
-
-  if (role === "account_manager") {
-    return Boolean(project.client_id && clientIds.has(project.client_id));
-  }
-
-  if (role === "member" || role === "freelancer") {
-    return taskProjectIds.has(project.id);
-  }
-
-  return false;
-}
+import { canUserAccessProject } from "./project-access";
+export { canUserAccessProject } from "./project-access";
 
 async function loadUserProjectAccessScope(
   ctx: WorkspaceContext
@@ -104,7 +48,7 @@ async function loadUserProjectAccessScope(
   }
 
   const supabase = await createClient();
-  const needsDept = ctx.role === "department_manager";
+  const needsDept = false; // Department membership never grants project access.
   const needsMemberships = ctx.role !== "client";
   const needsTasks = ctx.role === "member" || ctx.role === "freelancer";
 
@@ -202,7 +146,7 @@ export async function getProjectsPageData(
           .limit(100),
         supabase
           .from("memberships")
-          .select("user_id, role, profiles(full_name, avatar_url, department_id)")
+          .select("user_id, role, department_id, profiles(full_name, avatar_url, department_id)")
           .eq("organization_id", ctx.organizationId)
           .limit(200),
         supabase
@@ -242,8 +186,8 @@ export async function getProjectsPageData(
       name: m.profiles?.full_name ?? "Team member",
       role: m.role,
       avatarUrl: m.profiles?.avatar_url ?? null,
-      departmentName: m.profiles?.department_id
-        ? deptMap.get(m.profiles.department_id) ?? null
+      departmentName: m.department_id
+        ? deptMap.get(m.department_id) ?? null
         : null,
     }));
 
@@ -363,7 +307,7 @@ export async function getProjectDetailData(
       .limit(100),
     supabase
       .from("memberships")
-      .select("user_id, role, profiles(full_name, avatar_url, department_id)")
+      .select("user_id, role, department_id, profiles(full_name, avatar_url, department_id)")
       .eq("organization_id", ctx.organizationId)
       .limit(200),
     canViewFinancials

@@ -287,6 +287,7 @@ const FINANCE_MANAGER_PERMISSIONS: Permission[] = [
 
 // 7. Team Member: Workspace Read | Delivery & Ops: Tasks, Studio, Time | Finance None | Admin None | Portal None
 const TEAM_MEMBER_PERMISSIONS: Permission[] = [
+  "departments.view",
   "dashboard.view",
   "dashboard.personal.view",
   "projects.view",

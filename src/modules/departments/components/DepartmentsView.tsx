@@ -1,245 +1,290 @@
 "use client";
-
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Building2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   Button,
   Card,
   EmptyState,
-  FieldLabel,
   Input,
   Select,
   Textarea,
 } from "@/components/ui";
-import { formatClientError } from "@/utils/reliability";
+import { MemberPicker } from "./MemberPicker";
+import { departmentRequest } from "../services/department-client";
+import type { Department, DepartmentMember } from "../types/department.types";
 
-export type DepartmentListItem = {
-  id: string;
-  name: string;
-  description: string | null;
-  lead_id: string | null;
-  lead_name: string | null;
-  member_count: number;
+type Listing = {
+  departments: Department[];
+  members: DepartmentMember[];
+  canCreate: boolean;
 };
-
-export function DepartmentsView({
-  initialDepartments,
-  members,
-  canManage,
-}: {
-  initialDepartments: DepartmentListItem[];
-  members: { id: string; name: string }[];
-  canManage: boolean;
-}) {
+export function DepartmentsView() {
   const router = useRouter();
-  const [departments, setDepartments] =
-    useState<DepartmentListItem[]>(initialDepartments);
+  const [data, setData] = useState<Listing | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [name, setName] = useState("");
-  const [leadId, setLeadId] = useState("");
   const [description, setDescription] = useState("");
-  const [formError, setFormError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    if (creating) return;
-
-    const trimmed = name.trim();
-    if (!trimmed) {
-      setFormError("Department name is required.");
-      return;
-    }
-
-    setCreating(true);
-    setFormError(null);
-
+  const [leadId, setLeadId] = useState("");
+  const [memberIds, setMemberIds] = useState<string[]>([]);
+  const [status, setStatus] = useState("active");
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("");
+  const [sort, setSort] = useState("name");
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
     try {
-      const res = await fetch("/api/v1/departments", {
+      setData(await departmentRequest<Listing>());
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      await departmentRequest("", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: trimmed,
-          leadId: leadId || undefined,
-          description: description.trim() || undefined,
+          name,
+          description,
+          leadId: leadId || null,
+          memberIds,
+          status,
         }),
       });
-
-      const body = (await res.json().catch(() => ({}))) as {
-        success?: boolean;
-        error?: string;
-        department?: DepartmentListItem;
-      };
-
-      if (!res.ok || !body.department) {
-        const msg = body.error || "Unable to create department. Please try again.";
-        setFormError(msg);
-        toast.error(msg);
-        return;
-      }
-
-      setDepartments((prev) =>
-        [...prev, body.department!].sort((a, b) => a.name.localeCompare(b.name))
-      );
+      setOpen(false);
       setName("");
-      setLeadId("");
       setDescription("");
-      toast.success(`Department "${body.department.name}" created.`);
+      setLeadId("");
+      setMemberIds([]);
+      setStatus("active");
+      setSearch("");
+      setFilter("");
+      toast.success("Department Created Successfully.");
+      await load();
       router.refresh();
-    } catch (err: unknown) {
-      const msg = formatClientError(
-        err,
-        "Unable to create department. Please try again."
-      );
-      setFormError(msg);
-      toast.error(msg);
+    } catch (e) {
+      setError((e as Error).message);
+      toast.error((e as Error).message);
     } finally {
-      setCreating(false);
+      setSaving(false);
     }
   }
-
-  async function handleDelete(dept: DepartmentListItem) {
-    if (deletingId) return;
-    setDeletingId(dept.id);
-    try {
-      const res = await fetch(
-        `/api/v1/departments?id=${encodeURIComponent(dept.id)}`,
-        { method: "DELETE" }
-      );
-      const body = (await res.json().catch(() => ({}))) as {
-        success?: boolean;
-        error?: string;
-      };
-      if (!res.ok || !body.success) {
-        toast.error(body.error || "Unable to delete department.");
-        return;
-      }
-      setDepartments((prev) => prev.filter((d) => d.id !== dept.id));
-      toast.success(`Department "${dept.name}" deleted.`);
-      router.refresh();
-    } catch (err: unknown) {
-      toast.error(formatClientError(err, "Unable to delete department."));
-    } finally {
-      setDeletingId(null);
-    }
-  }
-
+  const filtered = (data?.departments ?? [])
+    .filter(
+      (d) =>
+        d.name.toLowerCase().includes(search.toLowerCase()) &&
+        (!filter || d.status === filter),
+    )
+    .sort((a, b) =>
+      sort === "members"
+        ? b.member_count - a.member_count
+        : sort === "newest"
+          ? Date.parse(b.created_at) - Date.parse(a.created_at)
+          : a.name.localeCompare(b.name),
+    );
   return (
-    <div className="space-y-6">
-      {canManage && (
+    <div className="space-y-5">
+      <div className="flex flex-wrap gap-3">
+        <Input
+          className="max-w-sm"
+          aria-label="Search departments"
+          placeholder="Search departments…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <Select
+          aria-label="Filter department status"
+          className="max-w-40"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        >
+          <option value="">All statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </Select>
+        <Select
+          className="max-w-40"
+          aria-label="Sort departments"
+          value={sort}
+          onChange={(e) => setSort(e.target.value)}
+        >
+          <option value="name">Name</option>
+          <option value="members">Most members</option>
+          <option value="newest">Newest</option>
+        </Select>
+        <Button
+          variant="secondary"
+          onClick={() => void load()}
+          loading={loading}
+          loadingText="Refreshing…"
+        >
+          Refresh
+        </Button>
+        {data?.canCreate && (
+          <Button onClick={() => setOpen(true)}>Create Department</Button>
+        )}
+      </div>
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-line p-4 text-sm text-red-600"
+        >
+          {error}{" "}
+          <Button variant="ghost" onClick={() => void load()}>
+            Retry
+          </Button>
+        </div>
+      )}
+      {open && (
         <Card className="p-6">
-          <h2 className="text-sm font-medium text-ink">Create Department</h2>
-          <form onSubmit={handleCreate} className="mt-4 grid gap-4 md:grid-cols-3">
-            <div>
-              <FieldLabel>Department Name *</FieldLabel>
+          <h2 className="text-lg font-medium text-ink">Create Department</h2>
+          <form onSubmit={create} className="mt-4 space-y-4">
+            <label className="block text-sm text-ink">
+              Department Name *
               <Input
-                name="name"
+                name="department_name"
                 required
-                disabled={creating}
+                maxLength={120}
                 value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  if (formError) setFormError(null);
-                }}
-                placeholder="e.g. Creative & Brand Design"
+                disabled={saving}
+                onChange={(e) => setName(e.target.value)}
               />
-            </div>
-            <div>
-              <FieldLabel>Department Lead</FieldLabel>
+            </label>
+            <label className="block text-sm text-ink">
+              Description
+              <Textarea
+                maxLength={1000}
+                value={description}
+                disabled={saving}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </label>
+            <label className="block text-sm text-ink">
+              Department Manager
               <Select
-                name="lead_id"
-                disabled={creating}
                 value={leadId}
-                onChange={(e) => setLeadId(e.target.value)}
+                disabled={saving}
+                onChange={(e) => {
+                  setLeadId(e.target.value);
+                  if (e.target.value)
+                    setMemberIds((ids) =>
+                      Array.from(new Set([...ids, e.target.value])),
+                    );
+                }}
               >
                 <option value="">Unassigned</option>
-                {members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
+                {data?.members
+                  .filter((m) => !m.department_id)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
               </Select>
-            </div>
-            <div className="flex items-end">
+            </label>
+            <MemberPicker
+              members={data?.members ?? []}
+              selected={memberIds}
+              onChange={setMemberIds}
+              disabled={saving}
+            />
+            <label className="block text-sm text-ink">
+              Status
+              <Select
+                value={status}
+                disabled={saving}
+                onChange={(e) => setStatus(e.target.value)}
+              >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </Select>
+            </label>
+            <p className="text-xs text-muted">
+              The manager is included as a department member when saved.
+            </p>
+            <div className="flex gap-3">
               <Button
                 type="submit"
-                loading={creating}
+                loading={saving}
                 loadingText="Creating Department..."
-                className="w-full"
               >
-                Add Department
+                Create Department
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={saving}
+                onClick={() => {
+                  setOpen(false);
+                  setError("");
+                }}
+              >
+                Cancel
               </Button>
             </div>
-            <div className="md:col-span-3">
-              <FieldLabel>Description</FieldLabel>
-              <Textarea
-                name="description"
-                rows={2}
-                disabled={creating}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Scope of responsibilities and deliverables..."
-              />
-            </div>
-            {formError && (
-              <div className="md:col-span-3 rounded-[8px] border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-[12px] font-medium text-red-700 dark:text-red-300">
-                {formError}
-              </div>
-            )}
           </form>
         </Card>
       )}
-
-      {departments.length === 0 ? (
+      {loading && !data ? (
+        <div
+          role="status"
+          className="rounded-xl border border-line p-8 text-sm text-muted animate-pulse"
+        >
+          Loading departments…
+        </div>
+      ) : data && !filtered.length ? (
         <EmptyState
-          title="No departments created yet"
-          description="Create departments to group projects, team members, files, and workload reporting."
+          title={
+            data.departments.length
+              ? "No matching departments"
+              : "No departments yet"
+          }
+          description={
+            data.canCreate
+              ? "Create a department to organize your team."
+              : "Departments you are authorized to view will appear here."
+          }
         />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {departments.map((d) => (
+          {filtered.map((d) => (
             <Card key={d.id} className="p-5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand/12 text-brand">
-                    <Building2 size={18} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium text-ink">
-                      {d.name}
-                    </div>
-                    <div className="text-xs text-muted">
-                      Lead: {d.lead_name ?? "Unassigned"}
-                    </div>
-                  </div>
-                </div>
-                {canManage && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    loading={deletingId === d.id}
-                    loadingText=""
-                    aria-label={`Delete department ${d.name}`}
-                    title="Delete department"
-                    onClick={() => handleDelete(d)}
-                    className="h-8 w-8 text-muted hover:bg-brand/10 hover:text-brand"
-                  >
-                    <Trash2 size={14} />
-                  </Button>
-                )}
+              <Link
+                href={`/departments/${d.id}`}
+                className="block break-words text-lg font-medium text-ink hover:text-brand"
+              >
+                {d.name}
+              </Link>
+              <p className="mt-2 text-xs text-muted">
+                Manager: {d.lead_name ?? "Unassigned"}
+              </p>
+              <p className="mt-3 break-words text-sm text-muted">
+                {d.description}
+              </p>
+              <div className="mt-4 flex justify-between border-t border-line pt-3 text-xs text-ink">
+                <span>{d.member_count} assigned members</span>
+                <span>{d.status === "active" ? "Active" : "Inactive"}</span>
               </div>
-              {d.description && (
-                <p className="mt-3 text-xs leading-5 text-muted">
-                  {d.description}
-                </p>
-              )}
-              <div className="mt-4 border-t border-line pt-3 text-xs font-bold text-ink">
-                {d.member_count} assigned team member
-                {d.member_count === 1 ? "" : "s"}
-              </div>
+              <Link
+                href={`/departments/${d.id}`}
+                className="mt-4 inline-block text-sm text-brand"
+              >
+                View department →
+              </Link>
             </Card>
           ))}
         </div>

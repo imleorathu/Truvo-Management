@@ -24,8 +24,9 @@ type NotificationRow = NotificationItem & {
 /**
  * Memoized per-request via React cache().
  * Uses local JWT claim verification (getClaims) before falling back to getUser(),
- * and fetches memberships + profile + notifications in a single parallel round-trip
- * instead of 3 sequential HTTP calls.
+ * and fetches memberships + profile in a single parallel round-trip.
+ * Notifications are fetched lazily by AppShell via getWorkspaceNotifications()
+ * so individual pages, Server Actions, and API routes avoid a wasted DB query.
  */
 export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => {
   const supabase = await createClient();
@@ -48,7 +49,7 @@ export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => 
 
   if (!userId) redirect("/login");
 
-  const [membershipsRes, profileRes, notifRes] = await Promise.all([
+  const [membershipsRes, profileRes] = await Promise.all([
     supabase
       .from("memberships")
       .select("organization_id, role, organizations(id, name, slug)")
@@ -58,12 +59,6 @@ export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => 
       .select("full_name, avatar_url, deleted_at")
       .eq("id", userId)
       .maybeSingle(),
-    supabase
-      .from("notifications")
-      .select("id, organization_id, title, body, read_at, created_at")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(12),
   ]);
 
   if (
@@ -95,18 +90,6 @@ export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => 
       role: r.role ?? "member",
     }));
 
-  const notifications: NotificationItem[] = (
-    (notifRes.data ?? []) as unknown as NotificationRow[]
-  )
-    .filter((n) => n.organization_id === primary.organization_id)
-    .map(({ id, title, body, read_at, created_at }) => ({
-      id,
-      title,
-      body,
-      read_at,
-      created_at,
-    }));
-
   const primaryRole = primary.role ?? "member";
   const orgRoles = Array.from(
     new Set(
@@ -135,9 +118,36 @@ export const getWorkspaceContext = cache(async (): Promise<WorkspaceContext> => 
     permissions,
     dashboardPreset,
     workspaces,
-    notifications,
+    notifications: [],
   };
 });
+
+/**
+ * Fetches recent notifications strictly for AppShell so page routes,
+ * Server Actions, and API endpoints never pay for an unused notifications query.
+ */
+export const getWorkspaceNotifications = cache(
+  async (userId: string, organizationId: string): Promise<NotificationItem[]> => {
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("notifications")
+      .select("id, organization_id, title, body, read_at, created_at")
+      .eq("user_id", userId)
+      .eq("organization_id", organizationId)
+      .order("created_at", { ascending: false })
+      .limit(12);
+
+    return ((data ?? []) as unknown as NotificationRow[]).map(
+      ({ id, title, body, read_at, created_at }) => ({
+        id,
+        title,
+        body,
+        read_at,
+        created_at,
+      })
+    );
+  }
+);
 
 export function requireInternalAccess(ctx: WorkspaceContext) {
   if (ctx.role === "client") {

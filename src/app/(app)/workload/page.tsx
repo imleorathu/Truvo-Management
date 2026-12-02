@@ -4,15 +4,16 @@ import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { Card, StatusPill, cn } from "@/components/ui";
 
-export default async function WorkloadPage() {
+export default async function WorkloadPage({ searchParams }: { searchParams: Promise<{ department?: string }> }) {
   const ctx = await getWorkspaceContext();
   requirePermission(ctx, "team.workload.view");
   const supabase = await createClient();
+  const departmentFilter = (await searchParams).department ?? "";
 
-  const [membersRes, tasksRes, timeRes] = await Promise.all([
+  const [membersRes, tasksRes, timeRes, departmentsRes] = await Promise.all([
     supabase
       .from("memberships")
-      .select("user_id, role, profiles(full_name, job_title, availability_status, weekly_capacity_hours)")
+      .select("user_id, role, department_id, profiles(full_name, job_title, availability_status, weekly_capacity_hours)")
       .eq("organization_id", ctx.organizationId),
     supabase
       .from("tasks")
@@ -22,9 +23,11 @@ export default async function WorkloadPage() {
       .from("time_entries")
       .select("user_id, duration_minutes")
       .eq("organization_id", ctx.organizationId),
+    supabase.from("departments").select("id,name").eq("organization_id", ctx.organizationId).order("name"),
   ]);
 
   type MemberJoin = {
+    department_id: string | null;
     user_id: string;
     role: string;
     profiles: {
@@ -36,7 +39,7 @@ export default async function WorkloadPage() {
   };
 
   const rows = ((membersRes.data ?? []) as unknown as MemberJoin[])
-    .filter((m) => m.role !== "client")
+    .filter((m) => m.role !== "client" && (!departmentFilter || m.department_id === departmentFilter) && (ctx.role !== "department_manager" || departmentsRes.data?.some((d) => d.id === m.department_id)))
     .map((m) => {
       const openTasks = (tasksRes.data ?? []).filter(
         (t) => t.assignee_id === m.user_id && t.status !== "completed"
@@ -54,6 +57,7 @@ export default async function WorkloadPage() {
       return {
         id: m.user_id,
         name: m.profiles?.full_name ?? "Team Member",
+        departmentName: departmentsRes.data?.find((d) => d.id === m.department_id)?.name ?? null,
         title: m.profiles?.job_title ?? m.role.replaceAll("_", " "),
         availability: m.profiles?.availability_status ?? "available",
         openCount: openTasks.length,
@@ -72,6 +76,10 @@ export default async function WorkloadPage() {
         description="Monitor assigned task load, estimated hours vs weekly capacity, and prevent bottlenecks."
       />
 
+      <form className="flex flex-wrap items-center gap-3" action="/workload">
+        <label className="text-sm text-ink">Department <select name="department" defaultValue={departmentFilter} className="ml-2 rounded-lg border border-line bg-surface p-2"><option value="">All authorized departments</option>{departmentsRes.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+        <button type="submit" className="rounded-lg border border-line px-4 py-2 text-sm text-ink">Apply Filter</button>
+      </form>
       <div className="grid gap-4">
         {rows.map((r) => (
           <Card key={r.id} className="p-5">
@@ -82,7 +90,7 @@ export default async function WorkloadPage() {
                   <StatusPill value={r.availability} />
                   {r.utilization > 90 && <StatusPill value="high" />}
                 </div>
-                <div className="mt-0.5 text-xs text-muted">{r.title}</div>
+                <div className="mt-0.5 text-xs text-muted">{r.title}{r.departmentName ? ` · ${r.departmentName}` : ""}</div>
               </div>
               <div className="flex flex-wrap gap-5 text-xs">
                 <div><span className="text-muted">Open Tasks:</span> <b className="text-ink">{r.openCount}</b></div>

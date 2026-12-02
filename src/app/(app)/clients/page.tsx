@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { PageHeading } from "@/components/page-heading";
 import { ClientsWorkspace } from "@/components/clients-workspace";
+import { withReadRetry } from "@/utils/reliability";
 
 export default async function ClientsPage({
   searchParams,
@@ -12,17 +13,22 @@ export default async function ClientsPage({
   const ctx = await getWorkspaceContext();
   const supabase = await createClient();
 
-  const [clientsRes, membersRes] = await Promise.all([
-    supabase
-      .from("clients")
-      .select("id, name, company, email, phone, industry, status, contract_value, account_manager_id, created_at")
-      .eq("organization_id", ctx.organizationId)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("memberships")
-      .select("user_id, role, profiles(full_name)")
-      .eq("organization_id", ctx.organizationId),
-  ]);
+  const [clientsRes, membersRes] = await withReadRetry(
+    async () =>
+      Promise.all([
+        supabase
+          .from("clients")
+          .select("id, name, company, email, phone, industry, status, contract_value, account_manager_id, created_at")
+          .eq("organization_id", ctx.organizationId)
+          .order("created_at", { ascending: false })
+          .limit(250),
+        supabase
+          .from("memberships")
+          .select("user_id, role, profiles(full_name)")
+          .eq("organization_id", ctx.organizationId),
+      ]),
+    { maxAttempts: 2 }
+  );
 
   type MemberRow = { user_id: string; role: string; profiles: { full_name: string | null } | null };
   const members = ((membersRes.data ?? []) as unknown as MemberRow[])

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { createClient } from "@/services/supabase/server";
 import { getWorkspaceContext } from "@/services/supabase/workspace";
 import { modules } from "@/config/modules";
@@ -49,15 +50,28 @@ async function logActivity(
   summary: string,
   entityId?: string | null
 ) {
-  const supabase = await createClient();
-  await supabase.from("activity_logs").insert({
-    organization_id: organizationId,
-    actor_id: actorId,
-    action,
-    entity_type: entityType,
-    entity_id: entityId ?? null,
-    summary,
-  });
+  const write = async () => {
+    try {
+      const supabase = await createClient();
+      await supabase.from("activity_logs").insert({
+        organization_id: organizationId,
+        actor_id: actorId,
+        action,
+        entity_type: entityType,
+        entity_id: entityId ?? null,
+        summary,
+      });
+    } catch {
+      // Never fail a primary user mutation if background audit logging errors
+    }
+  };
+
+  try {
+    after(write);
+  } catch {
+    // Fallback when invoked outside Next.js request context (e.g., unit tests)
+    await write();
+  }
 }
 
 // ==========================================
@@ -817,7 +831,6 @@ export async function updateMyProfile(formData: FormData) {
       full_name: str(formData, "full_name") || ctx.user.fullName,
       job_title: optStr(formData, "job_title"),
       bio: optStr(formData, "bio"),
-      department_id: optStr(formData, "department_id"),
       hourly_rate: optNum(formData, "hourly_rate"),
       availability_status: str(formData, "availability_status") || "available",
       weekly_capacity_hours: optNum(formData, "weekly_capacity_hours") ?? 40,
@@ -834,31 +847,21 @@ export async function updateMyProfile(formData: FormData) {
 
 export async function createDepartment(formData: FormData) {
   const ctx = await getWorkspaceContext();
-  const supabase = await createClient();
-  const name = str(formData, "name");
-  if (!name) throw new Error("Department name is required.");
-  const { error } = await supabase.from("departments").insert({
-    organization_id: ctx.organizationId,
-    name,
-    description: optStr(formData, "description"),
-    lead_id: optStr(formData, "lead_id"),
+  const db = await createClient();
+  const { error } = await db.rpc("department_command", {
+    p_org: ctx.organizationId, p_action: "create", p_id: null,
+    p_payload: { name: str(formData, "name"), description: optStr(formData, "description"), leadId: optStr(formData, "lead_id"), memberIds: formData.getAll("memberIds"), status: "active" },
   });
   if (error) throw new Error(error.message);
-  await logActivity(ctx.organizationId, ctx.user.id, "department.created", "departments", `Created department ${name}`);
-  revalidatePath("/departments");
-  revalidatePath("/team");
+  revalidatePath("/departments"); revalidatePath("/team");
 }
 
 export async function deleteDepartment(departmentId: string) {
   const ctx = await getWorkspaceContext();
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("departments")
-    .delete()
-    .eq("id", departmentId)
-    .eq("organization_id", ctx.organizationId);
+  const db = await createClient();
+  const { error } = await db.rpc("department_command", { p_org: ctx.organizationId, p_action: "delete", p_id: departmentId, p_payload: {} });
   if (error) throw new Error(error.message);
-  revalidatePath("/departments");
+  revalidatePath("/departments"); revalidatePath("/team");
 }
 
 export async function createLeaveRequest(formData: FormData) {

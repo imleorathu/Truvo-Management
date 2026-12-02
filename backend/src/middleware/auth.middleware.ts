@@ -1,10 +1,10 @@
-import type { FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyRequest } from "fastify";
 import { queryRows } from "../config/oracle.js";
 import type { BackendEnv } from "../config/env.js";
 import { sha256Hex, timingSafeEqualHex } from "../utils/crypto.js";
 import { ForbiddenError, UnauthorizedError } from "../utils/errors.js";
 
-export type TruvoRole = "owner" | "admin" | "manager" | "member" | "client";
+export type TruvoRole = "owner" | "admin" | "manager" | "member" | "client" | "project_manager" | "department_manager" | "account_manager" | "finance_manager" | "team_member" | "freelancer";
 
 export interface AuthContext {
   sessionId: string;
@@ -24,6 +24,12 @@ declare module "fastify" {
 
 const ROLE_WEIGHT: Record<TruvoRole, number> = {
   client: 1,
+  project_manager: 3,
+  department_manager: 2,
+  account_manager: 2,
+  finance_manager: 2,
+  team_member: 2,
+  freelancer: 2,
   member: 2,
   manager: 3,
   admin: 4,
@@ -35,7 +41,7 @@ export function hasMinimumRole(actual: TruvoRole, required: TruvoRole): boolean 
 }
 
 export function createAuthMiddleware(env: BackendEnv) {
-  return async function requireAuth(request: FastifyRequest, _reply: FastifyReply) {
+  return async function requireAuth(request: FastifyRequest) {
     const rawToken = request.cookies?.[env.SESSION_COOKIE_NAME];
     if (!rawToken || typeof rawToken !== "string") {
       throw new UnauthorizedError("Missing session cookie");

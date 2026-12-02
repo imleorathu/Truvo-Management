@@ -2,6 +2,7 @@ import { subDays, format } from "date-fns";
 import { createClient } from "@/services/supabase/server";
 import { hasPermission } from "@/lib/rbac/permissions";
 import { getLocalWorkDate } from "@/utils";
+import { withReadRetry } from "@/utils/reliability";
 import type { WorkspaceContext } from "@/types";
 import type {
   DashboardActivityRow,
@@ -21,6 +22,7 @@ import type {
 } from "../types/dashboard.types";
 
 type MemberJoin = {
+  department_id: string | null;
   user_id: string;
   role: string;
   profiles: {
@@ -60,6 +62,17 @@ export async function getDashboardData(
   const sixtyDaysAgoIso = format(subDays(new Date(), 62), "yyyy-MM-dd");
   const roleTier = resolveRoleTier(ctx.role);
   const isMemberOnly = roleTier === "team_member";
+  const canViewFinance = hasPermission(ctx.permissions, "finance.view");
+  const canViewClients =
+    !isMemberOnly &&
+    (hasPermission(ctx.permissions, "clients.view") ||
+      hasPermission(ctx.permissions, "dashboard.projects.view"));
+  const canViewApprovals = !isMemberOnly;
+  const canViewActivity = !isMemberOnly;
+
+  // Execute ALL core + permission-gated finance queries in a SINGLE parallel round-trip
+  // instead of two sequential waterfalls, skipping tables unused by the user's role tier.
+  const emptyList = Promise.resolve({ data: [] as unknown[], error: null });
 
   const [
     projectsRes,
@@ -73,92 +86,139 @@ export async function getDashboardData(
     workLogsRes,
     milestonesRes,
     activitiesRes,
-  ] = await Promise.all([
-    supabase
-      .from("projects")
-      .select(
-        "id, title, status, priority, client_id, manager_id, department_id, start_date, due_date, created_at"
-      )
-      .eq("organization_id", ctx.organizationId)
-      .eq("archived", false)
-      .order("created_at", { ascending: false })
-      .limit(200),
-    supabase
-      .from("tasks")
-      .select(
-        "id, project_id, title, status, priority, assignee_id, reviewer_id, due_date, estimated_hours, created_at, updated_at"
-      )
-      .eq("organization_id", ctx.organizationId)
-      .order("created_at", { ascending: false })
-      .limit(500),
-    supabase
-      .from("clients")
-      .select("id, name, status")
-      .eq("organization_id", ctx.organizationId)
-      .limit(200),
-    supabase
-      .from("departments")
-      .select("id, name")
-      .eq("organization_id", ctx.organizationId)
-      .limit(100),
-    supabase
-      .from("creative_approvals")
-      .select("id, title, project_id, status, created_at")
-      .eq("organization_id", ctx.organizationId)
-      .order("created_at", { ascending: false })
-      .limit(100),
-    supabase
-      .from("memberships")
-      .select(
-        "user_id, role, profiles(full_name, department_id, weekly_capacity_hours, availability_status)"
-      )
-      .eq("organization_id", ctx.organizationId),
-    (() => {
-      const q = supabase
-        .from("attendance_records")
-        .select(
-          "id, user_id, work_date, clock_in_at, clock_out_at, worked_minutes, status, is_late, approval_status"
-        )
-        .eq("organization_id", ctx.organizationId)
-        .gte("work_date", sixtyDaysAgoIso)
-        .order("work_date", { ascending: false })
-        .limit(600);
-      return isMemberOnly ? q.eq("user_id", ctx.user.id) : q;
-    })(),
-    (() => {
-      const q = supabase
-        .from("leave_requests")
-        .select("id, user_id, start_date, end_date, status")
-        .eq("organization_id", ctx.organizationId)
-        .eq("status", "approved")
-        .gte("end_date", sixtyDaysAgoIso)
-        .limit(200);
-      return isMemberOnly ? q.eq("user_id", ctx.user.id) : q;
-    })(),
-    (() => {
-      const q = supabase
-        .from("time_entries")
-        .select(
-          "id, user_id, project_id, task_id, description, duration_minutes, billable, work_date, approval_status"
-        )
-        .eq("organization_id", ctx.organizationId)
-        .gte("work_date", sixtyDaysAgoIso)
-        .order("work_date", { ascending: false })
-        .limit(500);
-      return isMemberOnly ? q.eq("user_id", ctx.user.id) : q;
-    })(),
-    supabase
-      .from("milestones")
-      .select("id, project_id, title, due_date, status")
-      .eq("organization_id", ctx.organizationId)
-      .limit(300),
-    supabase
-      .from("activity_logs")
-      .select("id, actor_id, action, entity_type, entity_id, summary, created_at, profiles(full_name)")
-      .eq("organization_id", ctx.organizationId)
-      .order("created_at", { ascending: false })
-      .limit(25),
-  ]);
+    invRes,
+    payRes,
+    expRes,
+    retRes,
+  ] = await withReadRetry(
+    async () =>
+      Promise.all([
+        supabase
+          .from("projects")
+          .select(
+            "id, title, status, priority, client_id, manager_id, department_id, start_date, due_date, created_at"
+          )
+          .eq("organization_id", ctx.organizationId)
+          .eq("archived", false)
+          .order("created_at", { ascending: false })
+          .limit(200),
+        supabase
+          .from("tasks")
+          .select(
+            "id, project_id, title, status, priority, assignee_id, reviewer_id, due_date, estimated_hours, created_at, updated_at"
+          )
+          .eq("organization_id", ctx.organizationId)
+          .order("created_at", { ascending: false })
+          .limit(500),
+        canViewClients
+          ? supabase
+              .from("clients")
+              .select("id, name, status")
+              .eq("organization_id", ctx.organizationId)
+              .limit(200)
+          : emptyList,
+        supabase
+          .from("departments")
+          .select("id, name")
+          .eq("organization_id", ctx.organizationId)
+          .limit(100),
+        canViewApprovals
+          ? supabase
+              .from("creative_approvals")
+              .select("id, title, project_id, status, created_at")
+              .eq("organization_id", ctx.organizationId)
+              .order("created_at", { ascending: false })
+              .limit(100)
+          : emptyList,
+        supabase
+          .from("memberships")
+          .select(
+            "user_id, role, department_id, profiles(full_name, department_id, weekly_capacity_hours, availability_status)"
+          )
+          .eq("organization_id", ctx.organizationId),
+        (() => {
+          const q = supabase
+            .from("attendance_records")
+            .select(
+              "id, user_id, work_date, clock_in_at, clock_out_at, worked_minutes, status, is_late, approval_status"
+            )
+            .eq("organization_id", ctx.organizationId)
+            .gte("work_date", sixtyDaysAgoIso)
+            .order("work_date", { ascending: false })
+            .limit(600);
+          return isMemberOnly ? q.eq("user_id", ctx.user.id) : q;
+        })(),
+        (() => {
+          const q = supabase
+            .from("leave_requests")
+            .select("id, user_id, start_date, end_date, status")
+            .eq("organization_id", ctx.organizationId)
+            .eq("status", "approved")
+            .gte("end_date", sixtyDaysAgoIso)
+            .limit(200);
+          return isMemberOnly ? q.eq("user_id", ctx.user.id) : q;
+        })(),
+        (() => {
+          const q = supabase
+            .from("time_entries")
+            .select(
+              "id, user_id, project_id, task_id, description, duration_minutes, billable, work_date, approval_status"
+            )
+            .eq("organization_id", ctx.organizationId)
+            .gte("work_date", sixtyDaysAgoIso)
+            .order("work_date", { ascending: false })
+            .limit(500);
+          return isMemberOnly ? q.eq("user_id", ctx.user.id) : q;
+        })(),
+        !isMemberOnly
+          ? supabase
+              .from("milestones")
+              .select("id, project_id, title, due_date, status")
+              .eq("organization_id", ctx.organizationId)
+              .limit(300)
+          : emptyList,
+        canViewActivity
+          ? supabase
+              .from("activity_logs")
+              .select(
+                "id, actor_id, action, entity_type, entity_id, summary, created_at, profiles(full_name)"
+              )
+              .eq("organization_id", ctx.organizationId)
+              .order("created_at", { ascending: false })
+              .limit(25)
+          : emptyList,
+        canViewFinance
+          ? supabase
+              .from("invoices")
+              .select("id, invoice_number, amount, currency, status, due_date, clients(name)")
+              .eq("organization_id", ctx.organizationId)
+              .order("created_at", { ascending: false })
+              .limit(100)
+          : emptyList,
+        canViewFinance
+          ? supabase
+              .from("payments")
+              .select("amount")
+              .eq("organization_id", ctx.organizationId)
+              .limit(200)
+          : emptyList,
+        canViewFinance
+          ? supabase
+              .from("expenses")
+              .select("amount")
+              .eq("organization_id", ctx.organizationId)
+              .limit(200)
+          : emptyList,
+        canViewFinance
+          ? supabase
+              .from("client_services")
+              .select("monthly_fee, additional_charges, status")
+              .eq("organization_id", ctx.organizationId)
+              .limit(100)
+          : emptyList,
+      ]),
+    { maxAttempts: 2 }
+  );
 
   const departments = (departmentsRes.data ?? []) as DashboardDepartmentRow[];
   const deptMap = Object.fromEntries(departments.map((d) => [d.id, d.name]));
@@ -166,14 +226,14 @@ export async function getDashboardData(
   const allMembers: DashboardMemberRow[] = (
     (membersRes.data ?? []) as unknown as MemberJoin[]
   )
-    .filter((m) => m.role !== "client")
+    .filter((m) => m.role !== "client" && (ctx.role !== "department_manager" || Boolean(m.department_id && deptMap[m.department_id])))
     .map((m) => ({
       user_id: m.user_id,
       role: m.role,
       full_name: m.profiles?.full_name ?? "Team member",
-      department_id: m.profiles?.department_id ?? null,
-      department_name: m.profiles?.department_id
-        ? deptMap[m.profiles.department_id] ?? null
+      department_id: m.department_id ?? null,
+      department_name: m.department_id
+        ? deptMap[m.department_id] ?? null
         : null,
       weekly_capacity_hours:
         m.profiles?.weekly_capacity_hours != null
@@ -230,36 +290,27 @@ export async function getDashboardData(
     created_at: a.created_at,
   }));
 
-  // Load real financial metrics ONLY when the user holds finance.view permission
+  // Compute financial metrics ONLY when the user holds finance.view permission (already fetched in parallel above)
   let finance: DashboardFinanceSummary | null = null;
-  if (hasPermission(ctx.permissions, "finance.view")) {
-    const [invRes, payRes, expRes, retRes] = await Promise.all([
-      supabase
-        .from("invoices")
-        .select("id, invoice_number, amount, currency, status, due_date, clients(name)")
-        .eq("organization_id", ctx.organizationId)
-        .order("created_at", { ascending: false })
-        .limit(100),
-      supabase
-        .from("payments")
-        .select("amount")
-        .eq("organization_id", ctx.organizationId)
-        .limit(200),
-      supabase
-        .from("expenses")
-        .select("amount")
-        .eq("organization_id", ctx.organizationId)
-        .limit(200),
-      supabase
-        .from("client_services")
-        .select("monthly_fee, additional_charges, status")
-        .eq("organization_id", ctx.organizationId)
-        .limit(100),
-    ]);
-
-    const invoices = invRes.data ?? [];
+  if (canViewFinance) {
+    type InvRow = {
+      id: string;
+      invoice_number: string | null;
+      amount: number | null;
+      currency: string | null;
+      status: string | null;
+      due_date: string | null;
+      clients: { name?: string } | null;
+    };
+    type AmtRow = { amount: number | null };
+    type RetRow = {
+      monthly_fee: number | null;
+      additional_charges: number | null;
+      status: string | null;
+    };
+    const invoices = (invRes.data ?? []) as unknown as InvRow[];
     const totalBilled = invoices.reduce((s, i) => s + Number(i.amount ?? 0), 0);
-    const totalCollected = (payRes.data ?? []).reduce(
+    const totalCollected = ((payRes.data ?? []) as unknown as AmtRow[]).reduce(
       (s, p) => s + Number(p.amount ?? 0),
       0
     );
@@ -267,11 +318,11 @@ export async function getDashboardData(
     const pendingInvoiceCount = invoices.filter(
       (i) => i.status !== "paid" && i.status !== "cancelled"
     ).length;
-    const totalExpenses = (expRes.data ?? []).reduce(
+    const totalExpenses = ((expRes.data ?? []) as unknown as AmtRow[]).reduce(
       (s, e) => s + Number(e.amount ?? 0),
       0
     );
-    const activeRetainers = (retRes.data ?? []).filter(
+    const activeRetainers = ((retRes.data ?? []) as unknown as RetRow[]).filter(
       (r) => r.status === "active"
     );
     const activeRetainerMrr = activeRetainers.reduce(

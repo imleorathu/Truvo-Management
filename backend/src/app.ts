@@ -8,6 +8,7 @@ import type { BackendEnv } from "./config/env.js";
 import { registerAuthRoutes } from "./routes/auth.routes.js";
 import { registerDomainRoutes } from "./routes/domain.routes.js";
 import { registerHealthRoutes } from "./routes/health.routes.js";
+import { registerDepartmentRoutes } from "./routes/department.routes.js";
 import { AppError } from "./utils/errors.js";
 
 export async function buildApp(env: BackendEnv): Promise<FastifyInstance> {
@@ -88,6 +89,7 @@ export async function buildApp(env: BackendEnv): Promise<FastifyInstance> {
   await registerHealthRoutes(app, env);
   await registerAuthRoutes(app, env);
   await registerDomainRoutes(app, env);
+  await registerDepartmentRoutes(app, env);
 
   return app;
 }

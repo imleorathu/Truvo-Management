@@ -83,17 +83,22 @@ const SIDEBAR_ICONS: Record<string, LucideIcon> = {
 };
 
 /**
- * Only prefetch the 7 highest-traffic routes automatically so the sidebar never triggers
- * a 31-request prefetch storm. Secondary links prefetch on hover/focus instead.
+ * Prefetch the core daily-workflow routes automatically so sidebar navigation feels
+ * instant without triggering a 31-request prefetch storm. Secondary links prefetch on hover/focus.
  */
 const PRIORITY_PREFETCH_ROUTES = new Set([
   "/dashboard",
+  "/my-work",
   "/projects",
   "/tasks",
+  "/clients",
+  "/departments",
+  "/team",
   "/attendance",
   "/work-logs",
+  "/finance",
+  "/invoices",
   "/reports",
-  "/settings",
 ]);
 
 export function AppSidebar({
