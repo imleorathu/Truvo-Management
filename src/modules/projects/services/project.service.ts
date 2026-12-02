@@ -460,7 +460,7 @@ export async function getProjectDetailData(
   ] = await Promise.all([
     readOrganizationRows(ctx, supabase
       .from("tasks")
-      .select("id, title, status, priority, due_date, estimated_hours")
+      .select("id, title, status, priority, due_date, estimated_hours, assignee_id")
       .eq("project_id", projectId)
       .order("created_at", { ascending: false })
       .limit(200).eq("organization_id", ctx.organizationId)),
@@ -588,13 +588,48 @@ export async function getProjectDetailData(
     created_at: pm.created_at,
   }));
 
+  const rawProjectTasks = (tasksRes.data ?? []) as ProjectDetailData["tasks"];
+  const projectTaskIds = rawProjectTasks.map((t) => t.id);
+  const assigneesByTaskId = new Map<string, string[]>();
+  if (projectTaskIds.length > 0) {
+    const taskAssignRes = await readOrganizationRows(
+      ctx,
+      supabase
+        .from("task_assignments")
+        .select("task_id, user_id")
+        .eq("organization_id", ctx.organizationId)
+        .in("task_id", projectTaskIds)
+        .limit(1000),
+    );
+    for (const row of taskAssignRes.data ?? []) {
+      const tid = String(row.task_id);
+      const uid = String(row.user_id);
+      const list = assigneesByTaskId.get(tid) ?? [];
+      if (!list.includes(uid)) list.push(uid);
+      assigneesByTaskId.set(tid, list);
+    }
+  }
+
+  const enrichedProjectTasks: ProjectDetailData["tasks"] = rawProjectTasks.map(
+    (t) => {
+      const list = [...(assigneesByTaskId.get(t.id) ?? [])];
+      if (t.assignee_id && !list.includes(t.assignee_id)) {
+        list.unshift(t.assignee_id);
+      }
+      return {
+        ...t,
+        assignee_ids: list,
+      };
+    },
+  );
+
   return {
     project: {
       ...project,
       budget: canViewFinancials ? project.budget : null,
       client_name: project.clients?.name ?? null,
     },
-    tasks: (tasksRes.data ?? []) as ProjectDetailData["tasks"],
+    tasks: enrichedProjectTasks,
     milestones: (milestonesRes.data ?? []) as ProjectDetailData["milestones"],
     files: (filesRes.data ?? []) as ProjectDetailData["files"],
     comments: ((commentsRes.data ?? []) as unknown as CommentJoin[]).map(

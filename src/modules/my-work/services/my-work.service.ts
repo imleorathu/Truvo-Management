@@ -213,6 +213,7 @@ export async function getMyWorkTasks(
     const assignees = Array.from(collabSet).map((uid) => ({
       id: uid,
       name: nameMap.get(uid) ?? "Team Member",
+      avatarUrl: avatarMap.get(uid) ?? null,
     }));
 
     return {

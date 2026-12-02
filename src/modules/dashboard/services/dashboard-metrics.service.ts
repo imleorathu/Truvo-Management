@@ -259,12 +259,39 @@ export function computeDashboardMetrics(
   const memberMap = Object.fromEntries(data.members.map((m) => [m.user_id, m]));
   const projectMap = Object.fromEntries(data.projects.map((p) => [p.id, p]));
 
+  const getTaskAssigneeIds = (t: DashboardPayload["tasks"][number]): string[] => {
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    for (const id of t.assignee_ids ?? []) {
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        ids.push(id);
+      }
+    }
+    if (t.assignee_id && !seen.has(t.assignee_id)) {
+      seen.add(t.assignee_id);
+      ids.push(t.assignee_id);
+    }
+    return ids;
+  };
+
+  const formatTaskOwners = (t: DashboardPayload["tasks"][number]): string => {
+    const ids = getTaskAssigneeIds(t);
+    if (ids.length === 0) return "Unassigned";
+    const names = ids.map((id) => memberMap[id]?.full_name ?? "Assigned");
+    return names.length <= 2
+      ? names.join(", ")
+      : `${names.slice(0, 2).join(", ")} +${names.length - 2}`;
+  };
+
   // Apply interactive team/project filters cleanly
   const projects = data.projects.filter((p) => {
     if (filters.projectId !== "all" && p.id !== filters.projectId) return false;
     if (filters.memberId !== "all") {
       const hasTask = data.tasks.some(
-        (t) => t.project_id === p.id && t.assignee_id === filters.memberId
+        (t) =>
+          t.project_id === p.id &&
+          getTaskAssigneeIds(t).includes(filters.memberId)
       );
       if (p.manager_id !== filters.memberId && !hasTask) return false;
     }
@@ -276,7 +303,10 @@ export function computeDashboardMetrics(
     if (filters.projectId !== "all" && t.project_id !== filters.projectId) {
       return false;
     }
-    if (filters.memberId !== "all" && t.assignee_id !== filters.memberId) {
+    if (
+      filters.memberId !== "all" &&
+      !getTaskAssigneeIds(t).includes(filters.memberId)
+    ) {
       return false;
     }
     if (filters.projectId === "all" && filters.memberId !== "all") {
@@ -326,7 +356,9 @@ export function computeDashboardMetrics(
     const teamSet = new Set<string>();
     if (p.manager_id) teamSet.add(p.manager_id);
     pTasks.forEach((t) => {
-      if (t.assignee_id) teamSet.add(t.assignee_id);
+      for (const uid of getTaskAssigneeIds(t)) {
+        teamSet.add(uid);
+      }
     });
 
     let expectedPct: number | null = null;
@@ -397,7 +429,9 @@ export function computeDashboardMetrics(
   );
   const dueTodayTasks = openTasks.filter((t) => t.due_date === todayIso);
   const blockedTasks = openTasks.filter((t) => t.status === "blocked");
-  const unassignedTasks = openTasks.filter((t) => !t.assignee_id);
+  const unassignedTasks = openTasks.filter(
+    (t) => getTaskAssigneeIds(t).length === 0
+  );
   const inProgressTasks = tasks.filter((t) =>
     ["in_progress", "internal_review", "client_review", "revision"].includes(
       t.status
@@ -415,7 +449,9 @@ export function computeDashboardMetrics(
   );
 
   const filteredTasks: Record<TaskMonitorTab, typeof tasks> = {
-    my_tasks: openTasks.filter((t) => t.assignee_id === data.userId),
+    my_tasks: openTasks.filter((t) =>
+      getTaskAssigneeIds(t).includes(data.userId)
+    ),
     due_today: dueTodayTasks,
     overdue: overdueTasks,
     in_progress: inProgressTasks,
@@ -430,7 +466,9 @@ export function computeDashboardMetrics(
   // ---------------------------------------------------------------------------
   const workload: TeamWorkloadRow[] = members
     .map((m) => {
-      const mTasks = tasks.filter((t) => t.assignee_id === m.user_id);
+      const mTasks = tasks.filter((t) =>
+        getTaskAssigneeIds(t).includes(m.user_id)
+      );
       const assigned = mTasks.filter((t) => t.status !== "completed");
       const completed = mTasks.filter((t) => t.status === "completed").length;
       const overdue = assigned.filter(
@@ -623,9 +661,7 @@ export function computeDashboardMetrics(
       severity: t.priority === "urgent" || t.priority === "high" ? "critical" : "high",
       title: t.title,
       context: projectMap[t.project_id]?.title ?? "Project",
-      ownerName: t.assignee_id
-        ? memberMap[t.assignee_id]?.full_name ?? "Assigned"
-        : "Unassigned",
+      ownerName: formatTaskOwners(t),
       priority: t.priority,
       dueLabel: t.due_date ?? "Past due",
       statusLabel: "Overdue",
@@ -644,9 +680,7 @@ export function computeDashboardMetrics(
       severity: "high",
       title: t.title,
       context: projectMap[t.project_id]?.title ?? "Project",
-      ownerName: t.assignee_id
-        ? memberMap[t.assignee_id]?.full_name ?? "Assigned"
-        : "Unassigned",
+      ownerName: formatTaskOwners(t),
       priority: t.priority,
       dueLabel: t.due_date ?? "No date",
       statusLabel: "Blocked",

@@ -17,6 +17,11 @@ import {
   Textarea,
   UserAvatar,
 } from "@/components/ui";
+import {
+  TaskAssigneesGroup,
+  resolveTaskAssigneeIds,
+  type TaskAssigneeItem,
+} from "@/components/shared";
 import { cn, formatDateInTz, formatDateTimeInTz, formatNumberStable } from "@/utils";
 import {
   addComment,
@@ -399,24 +404,47 @@ export function ProjectDetailsView({
                 No tasks in this project yet.
               </div>
             ) : (
-              tasks.map((t) => (
-                <div
-                  key={t.id}
-                  className="flex items-center justify-between gap-3 px-5 py-3.5 text-[13px]"
-                >
-                  <div>
-                    <div className="font-medium text-ink">{t.title}</div>
-                    <div className="text-[12px] text-muted">
-                      Due {t.due_date ? formatDateInTz(t.due_date) : "TBD"} · Est.{" "}
-                      {t.estimated_hours ?? 0}h
+              tasks.map((t) => {
+                const taskAssignees: TaskAssigneeItem[] = resolveTaskAssigneeIds(t).map(
+                  (uid) => {
+                    const member = orgMembers.find((m) => m.id === uid);
+                    const pm = membersList.find((m) => m.user_id === uid);
+                    return {
+                      id: uid,
+                      name: member?.name ?? pm?.full_name ?? "Assigned",
+                      avatarUrl: member?.avatarUrl ?? pm?.avatar_url ?? null,
+                      role: member?.role ?? pm?.org_role ?? null,
+                    };
+                  },
+                );
+                return (
+                  <div
+                    key={t.id}
+                    className="flex flex-col gap-2 px-5 py-3.5 text-[13px] sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium text-ink">{t.title}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
+                        <span>
+                          Due {t.due_date ? formatDateInTz(t.due_date) : "TBD"} · Est.{" "}
+                          {t.estimated_hours ?? 0}h
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <TaskAssigneesGroup
+                          assignees={taskAssignees}
+                          size="xs"
+                          maxVisible={4}
+                          showNames="compact"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <StatusPill value={t.priority} />
+                      <StatusPill value={t.status} />
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <StatusPill value={t.priority} />
-                    <StatusPill value={t.status} />
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </Card>
 

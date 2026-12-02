@@ -1,13 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ListChecks } from "lucide-react";
 import { toast } from "sonner";
 import { Card, StatusPill } from "@/components/ui";
+import {
+  TaskAssigneesGroup,
+  resolveTaskAssigneeIds,
+  type TaskAssigneeItem,
+} from "@/components/shared";
 import { updateTaskStatus } from "@/lib/actions";
 import { cn } from "@/utils";
 import type {
+  DashboardMemberRow,
   DashboardTaskRow,
   TaskMonitorTab,
 } from "../types/dashboard.types";
@@ -35,6 +41,7 @@ export function TaskMonitoringPanel({
   onTabChange,
   projectMap,
   memberMap,
+  members = [],
   isSample,
 }: {
   buckets: Record<TaskMonitorTab, DashboardTaskRow[]>;
@@ -42,10 +49,22 @@ export function TaskMonitoringPanel({
   onTabChange: (tab: TaskMonitorTab) => void;
   projectMap: Record<string, string>;
   memberMap: Record<string, string>;
+  members?: DashboardMemberRow[];
   isSample?: boolean;
 }) {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const rows = buckets[activeTab] ?? [];
+
+  const memberById = useMemo(
+    () =>
+      new Map(
+        members.map((m) => [
+          m.user_id,
+          { id: m.user_id, name: m.full_name, avatarUrl: m.avatar_url ?? null },
+        ]),
+      ),
+    [members],
+  );
 
   async function handleQuickStatus(taskId: string, nextStatus: string) {
     if (isSample) {
@@ -140,14 +159,24 @@ export function TaskMonitoringPanel({
                   </Link>
                   <StatusPill value={t.priority} />
                 </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12px] text-muted">
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
                   <span className="truncate">
                     {projectMap[t.project_id] ?? "Project"}
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span className="truncate text-secondary">
-                    {t.assignee_id ? memberMap[t.assignee_id] ?? "Assigned" : "Unassigned"}
-                  </span>
+                  <TaskAssigneesGroup
+                    assignees={resolveTaskAssigneeIds(t).map((uid): TaskAssigneeItem => {
+                      const info = memberById.get(uid);
+                      return info ?? {
+                        id: uid,
+                        name: memberMap[uid] ?? "Assigned",
+                        avatarUrl: null,
+                      };
+                    })}
+                    size="xs"
+                    maxVisible={4}
+                    showNames="compact"
+                  />
                   <span aria-hidden="true">·</span>
                   <span
                     className={cn(

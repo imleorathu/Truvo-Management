@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { UserAvatar } from "@/components/shared/UserAvatar";
+import { TaskAssigneesGroup } from "@/components/shared";
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -435,8 +436,8 @@ export function MyWorkView({
                     )}
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-[12px]">
-                    <div className="flex items-center gap-2">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-[12px]">
+                    <div className="flex flex-wrap items-center gap-2">
                       <StatusPill value={task.priority} />
                       <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted">
                         <CalendarDays size={12} />
@@ -444,6 +445,14 @@ export function MyWorkView({
                           ? formatDateInTz(task.dueDate)
                           : "No deadline"}
                       </span>
+                      {task.assignees && task.assignees.length > 0 && (
+                        <TaskAssigneesGroup
+                          assignees={task.assignees}
+                          size="xs"
+                          maxVisible={4}
+                          showNames="compact"
+                        />
+                      )}
                     </div>
                     <span className="inline-flex items-center gap-1 text-[12px] font-medium text-secondary group-hover:text-ink">
                       Open <ChevronRight size={14} />
@@ -501,13 +510,18 @@ export function MyWorkView({
             </div>
 
             <div className="min-h-0 flex-1 space-y-6 overflow-y-auto py-5">
-              {/* Description */}
-              {selectedTask.assignees && (
-                <p className="text-sm text-secondary">
-                  Assigned to:{" "}
-                  {selectedTask.assignees.map((a) => a.name).join(", ") ||
-                    "Unassigned"}
-                </p>
+              {/* Assigned Collaborators */}
+              {selectedTask.assignees && selectedTask.assignees.length > 0 && (
+                <div className="rounded-[10px] border border-line bg-surface-muted/40 p-3.5">
+                  <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-muted">
+                    Assigned Members ({selectedTask.assignees.length})
+                  </div>
+                  <TaskAssigneesGroup
+                    assignees={selectedTask.assignees}
+                    size="xs"
+                    showNames="full"
+                  />
+                </div>
               )}
               {selectedTask.description && (
                 <div className="rounded-[10px] border border-line bg-surface-muted/60 p-4 text-[13px] leading-6 text-ink">

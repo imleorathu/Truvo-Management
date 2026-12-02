@@ -32,7 +32,7 @@ export type ChecklistProgressSummary = {
 };
 
 export type MyWorkTask = {
-  assignees?: { id: string; name: string }[];
+  assignees?: { id: string; name: string; avatarUrl?: string | null }[];
   id: string;
   projectId: string;
   projectTitle: string;

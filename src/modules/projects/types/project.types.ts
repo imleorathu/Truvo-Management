@@ -62,6 +62,8 @@ export type ProjectDetailData = {
     priority: string;
     due_date: string | null;
     estimated_hours: number | null;
+    assignee_id?: string | null;
+    assignee_ids?: string[];
   }[];
   milestones: {
     id: string;

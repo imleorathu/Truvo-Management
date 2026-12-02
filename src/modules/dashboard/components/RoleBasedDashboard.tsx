@@ -218,6 +218,7 @@ export function RoleBasedDashboard({
           <MyWorkSummaryWidget
             tasks={payload.myTasks ?? []}
             projectMap={projectMap}
+            members={payload.members}
             todayIso={payload.todayIso}
           />
         </section>
@@ -292,6 +293,7 @@ export function RoleBasedDashboard({
             onTabChange={setTaskTab}
             projectMap={projectMap}
             memberMap={memberMap}
+            members={payload.members}
             isSample={payload.isSample}
           />
         </section>

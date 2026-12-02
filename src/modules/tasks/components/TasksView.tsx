@@ -19,7 +19,13 @@ import {
   Textarea,
   UserAvatar,
 } from "@/components/ui";
-import { ConfirmDialog, EmptyState } from "@/components/shared";
+import {
+  ConfirmDialog,
+  EmptyState,
+  TaskAssigneesGroup,
+  resolveTaskAssigneeIds,
+  type TaskAssigneeItem,
+} from "@/components/shared";
 import { SegmentedControl } from "@/components/apple/segmented-control";
 import { SlideOverSheet } from "@/components/apple/slide-over-sheet";
 import {
@@ -128,6 +134,27 @@ export function TasksView({
     () => Object.fromEntries(members.map((m) => [m.id, m.name])),
     [members]
   );
+  const memberById = useMemo(
+    () =>
+      new Map(
+        members.map((m) => [
+          m.id,
+          { id: m.id, name: m.name, avatarUrl: m.avatarUrl ?? null, role: m.role ?? null },
+        ])
+      ),
+    [members]
+  );
+
+  function getTaskAssignees(task: TaskRecord): TaskAssigneeItem[] {
+    return resolveTaskAssigneeIds(task).map(
+      (uid) =>
+        memberById.get(uid) ?? {
+          id: uid,
+          name: memberMap[uid] ?? "Assigned",
+          avatarUrl: null,
+        }
+    );
+  }
 
   function assigneeAvatar(userId: string | null) {
     const member = members.find((m) => m.id === userId);
@@ -480,11 +507,15 @@ export function TasksView({
                             ))}
                           </div>
                         )}
-                        <div className="mt-3 flex items-center justify-between border-t border-line pt-2 text-[11px] text-muted">
-                          <span className="truncate font-medium text-ink">
-                            {assigneeAvatar(t.assignee_id)}{t.assignee_id ? memberMap[t.assignee_id] ?? "Assigned" : "Unassigned"}
-                          </span>
-                          <div className="flex items-center gap-2 font-mono">
+                        <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2 text-[11px] text-muted">
+                          <TaskAssigneesGroup
+                            assignees={getTaskAssignees(t)}
+                            size="xs"
+                            maxVisible={3}
+                            maxNames={1}
+                            showNames="compact"
+                          />
+                          <div className="flex shrink-0 items-center gap-2 font-mono">
                             {checks.length > 0 && (
                               <span className="inline-flex items-center gap-0.5">
                                 <CheckSquare size={11} /> {doneChecks}/{checks.length}
@@ -514,10 +545,17 @@ export function TasksView({
             >
               <div onClick={() => setSelectedTask(t)} className="min-w-0 flex-1">
                 <div className="text-[14px] font-medium text-ink">{t.title}</div>
-                <div className="mt-0.5 text-[12px] text-muted">
-                  {projectMap[t.project_id] ?? "Project"} ·{" "}
-                  {assigneeAvatar(t.assignee_id)}{t.assignee_id ? memberMap[t.assignee_id] : "Unassigned"} · Due{" "}
-                  {t.due_date ?? "TBD"}
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
+                  <span>{projectMap[t.project_id] ?? "Project"}</span>
+                  <span aria-hidden="true">·</span>
+                  <TaskAssigneesGroup
+                    assignees={getTaskAssignees(t)}
+                    size="xs"
+                    maxVisible={4}
+                    showNames="compact"
+                  />
+                  <span aria-hidden="true">·</span>
+                  <span>Due {t.due_date ?? "TBD"}</span>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -562,7 +600,12 @@ export function TasksView({
                     <td className="px-5 py-3.5 font-medium text-ink">{t.title}</td>
                     <td className="px-5 py-3.5 text-muted">{projectMap[t.project_id] ?? "—"}</td>
                     <td className="px-5 py-3.5 text-ink">
-                      {assigneeAvatar(t.assignee_id)}{t.assignee_id ? memberMap[t.assignee_id] : "Unassigned"}
+                      <TaskAssigneesGroup
+                        assignees={getTaskAssignees(t)}
+                        size="xs"
+                        maxVisible={4}
+                        showNames="compact"
+                      />
                     </td>
                     <td className="px-5 py-3.5">
                       <select
@@ -642,6 +685,17 @@ export function TasksView({
               </p>
             )}
 
+            <div className="mt-4 rounded-[10px] border border-line bg-surface-muted/40 p-3.5">
+              <div className="mb-2 text-[12px] font-medium text-muted">
+                Assigned Members ({getTaskAssignees(selectedTask).length})
+              </div>
+              <TaskAssigneesGroup
+                assignees={getTaskAssignees(selectedTask)}
+                size="xs"
+                showNames="full"
+              />
+            </div>
+
             <div className="mt-6">
               {(() => {
                 const taskItems = checklists.filter(
@@ -655,7 +709,7 @@ export function TasksView({
                 );
                 const assigneeIds = Array.from(
                   new Set([
-                    ...(selectedTask.assignee_id ? [selectedTask.assignee_id] : []),
+                    ...resolveTaskAssigneeIds(selectedTask),
                     ...taskComps.map((c) => c.assigned_user_id),
                   ])
                 );
@@ -666,12 +720,10 @@ export function TasksView({
                       <div className="text-[13px] font-medium text-ink">
                         Checklist ({taskItems.length})
                       </div>
-                      {selectedTask.assignee_id && (
+                      {assigneeIds.length > 0 && (
                         <span className="text-[11px] text-muted">
-                          Assigned to{" "}
-                          <strong className="text-ink">
-                            {assigneeAvatar(selectedTask.assignee_id)}{memberMap[selectedTask.assignee_id] ?? "Team member"}
-                          </strong>
+                          {assigneeIds.length} assigned{" "}
+                          {assigneeIds.length === 1 ? "member" : "members"}
                         </span>
                       )}
                     </div>

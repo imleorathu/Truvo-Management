@@ -1,20 +1,42 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CheckCircle2, Inbox } from "lucide-react";
 import { Card, StatusPill } from "@/components/ui";
+import {
+  TaskAssigneesGroup,
+  resolveTaskAssigneeIds,
+  type TaskAssigneeItem,
+} from "@/components/shared";
 import { formatDateInTz } from "@/utils";
-import type { DashboardTaskRow } from "../types/dashboard.types";
+import type {
+  DashboardMemberRow,
+  DashboardTaskRow,
+} from "../types/dashboard.types";
 
 export function MyWorkSummaryWidget({
   tasks,
   projectMap,
+  members = [],
   todayIso,
 }: {
   tasks: DashboardTaskRow[];
   projectMap: Record<string, string>;
+  members?: DashboardMemberRow[];
   todayIso: string;
 }) {
+  const memberById = useMemo(
+    () =>
+      new Map(
+        members.map((m) => [
+          m.user_id,
+          { id: m.user_id, name: m.full_name, avatarUrl: m.avatar_url ?? null },
+        ]),
+      ),
+    [members],
+  );
+
   const pending = tasks.filter((t) => t.status !== "completed");
   const overdue = pending.filter((t) => t.due_date && t.due_date < todayIso);
   const completed = tasks.filter((t) => t.status === "completed");
@@ -62,27 +84,50 @@ export function MyWorkSummaryWidget({
             All assigned tasks are completed.
           </div>
         ) : (
-          pending.slice(0, 5).map((task) => (
-            <Link
-              key={task.id}
-              href="/my-work"
-              className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-surface-muted/50"
-            >
-              <div className="min-w-0">
-                <div className="truncate text-[13px] font-medium text-ink">
-                  {task.title}
+          pending.slice(0, 5).map((task) => {
+            const assignees: TaskAssigneeItem[] = resolveTaskAssigneeIds(task).map(
+              (uid) =>
+                memberById.get(uid) ?? {
+                  id: uid,
+                  name: "Assigned",
+                  avatarUrl: null,
+                },
+            );
+            return (
+              <Link
+                key={task.id}
+                href="/my-work"
+                className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-surface-muted/50"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px] font-medium text-ink">
+                    {task.title}
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
+                    <span>
+                      {projectMap[task.project_id] ?? "Project"} · Due{" "}
+                      {task.due_date ? formatDateInTz(task.due_date) : "TBD"}
+                    </span>
+                    {assignees.length > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <TaskAssigneesGroup
+                          assignees={assignees}
+                          size="xs"
+                          maxVisible={4}
+                          showNames="compact"
+                        />
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="text-[11px] text-muted">
-                  {projectMap[task.project_id] ?? "Project"} · Due{" "}
-                  {task.due_date ? formatDateInTz(task.due_date) : "TBD"}
+                <div className="flex items-center gap-2 shrink-0">
+                  <StatusPill value={task.priority} />
+                  <StatusPill value={task.status} />
                 </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <StatusPill value={task.priority} />
-                <StatusPill value={task.status} />
-              </div>
-            </Link>
-          ))
+              </Link>
+            );
+          })
         )}
       </div>
     </Card>

@@ -5,3 +5,8 @@ export { EmptyState } from "./EmptyState";
 export { LoadingState } from "./LoadingState";
 export { ErrorState } from "./ErrorState";
 export { ConfirmDialog } from "./ConfirmDialog";
+export {
+  TaskAssigneesGroup,
+  resolveTaskAssigneeIds,
+  type TaskAssigneeItem,
+} from "./TaskAssigneesGroup";

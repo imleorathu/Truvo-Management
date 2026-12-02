@@ -10,6 +10,11 @@ import {
   Search,
 } from "lucide-react";
 import { Card, StatusPill, UserAvatar } from "@/components/ui";
+import {
+  TaskAssigneesGroup,
+  resolveTaskAssigneeIds,
+  type TaskAssigneeItem,
+} from "@/components/shared";
 import { cn } from "@/utils";
 import type {
   DashboardComputedMetrics,
@@ -84,12 +89,14 @@ export function DashboardDataTable({
     const list = payload.tasks.filter((t) => {
       if (statusFilter !== "all" && t.status !== statusFilter) return false;
       const projTitle = projectById.get(t.project_id) ?? "";
-      const assignee = t.assignee_id ? memberById.get(t.assignee_id)?.name ?? "" : "";
+      const assigneeNames = resolveTaskAssigneeIds(t)
+        .map((id) => memberById.get(id)?.name ?? "")
+        .join(" ");
       if (
         q &&
         !t.title.toLowerCase().includes(q) &&
         !projTitle.toLowerCase().includes(q) &&
-        !assignee.toLowerCase().includes(q)
+        !assigneeNames.toLowerCase().includes(q)
       ) {
         return false;
       }
@@ -158,7 +165,10 @@ export function DashboardDataTable({
       rows = src.map((t) => [
         t.title,
         projectById.get(t.project_id) ?? "",
-        t.assignee_id ? memberById.get(t.assignee_id)?.name ?? "" : "Unassigned",
+        resolveTaskAssigneeIds(t)
+          .map((id) => memberById.get(id)?.name ?? "")
+          .filter(Boolean)
+          .join(", ") || "Unassigned",
         t.priority,
         t.status,
         t.due_date ?? "",
@@ -370,7 +380,16 @@ export function DashboardDataTable({
                 (tab === "tasks" ? filteredTasks : filteredDeadlines)
                   .slice(startIdx, startIdx + PAGE_SIZE)
                   .map((t) => {
-                    const assignee = t.assignee_id ? memberById.get(t.assignee_id) : null;
+                    const assignees: TaskAssigneeItem[] = resolveTaskAssigneeIds(t).map(
+                      (uid) => {
+                        const info = memberById.get(uid);
+                        return {
+                          id: uid,
+                          name: info?.name ?? "Assigned",
+                          avatarUrl: info?.avatar ?? null,
+                        };
+                      },
+                    );
                     return (
                       <tr key={t.id} className="transition-colors hover:bg-surface-muted/45">
                         <td className="px-5 py-3 font-medium text-ink">
@@ -382,14 +401,12 @@ export function DashboardDataTable({
                           {projectById.get(t.project_id) ?? "—"}
                         </td>
                         <td className="px-5 py-3">
-                          {assignee ? (
-                            <div className="flex items-center gap-2">
-                              <UserAvatar userId={t.assignee_id ?? undefined} src={assignee.avatar} name={assignee.name} size="sm" />
-                              <span className="truncate text-ink">{assignee.name}</span>
-                            </div>
-                          ) : (
-                            <span className="text-muted">Unassigned</span>
-                          )}
+                          <TaskAssigneesGroup
+                            assignees={assignees}
+                            size="xs"
+                            maxVisible={4}
+                            showNames="compact"
+                          />
                         </td>
                         <td className="px-5 py-3">
                           <StatusPill value={t.priority} />
