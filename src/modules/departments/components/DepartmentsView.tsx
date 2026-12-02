@@ -11,6 +11,9 @@ import {
   Select,
   Textarea,
 } from "@/components/ui";
+import { DepartmentEditor } from "./DepartmentEditor";
+import { DeleteDepartmentDialog } from "./DeleteDepartmentDialog";
+import { MoreHorizontal } from "lucide-react";
 import { MemberPicker } from "./MemberPicker";
 import { departmentRequest } from "../services/department-client";
 import type { Department, DepartmentMember } from "../types/department.types";
@@ -22,6 +25,11 @@ type Listing = {
 };
 export function DepartmentsView() {
   const router = useRouter();
+  const [editingDepartment, setEditingDepartment] = useState<Department | null>(
+    null,
+  );
+  const [deletingDepartment, setDeletingDepartment] =
+    useState<Department | null>(null);
   const [data, setData] = useState<Listing | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -98,6 +106,29 @@ export function DepartmentsView() {
     );
   return (
     <div className="space-y-5">
+      {editingDepartment && data && (
+        <DepartmentEditor
+          key={editingDepartment.id}
+          department={editingDepartment}
+          members={data.members}
+          canAssignManager={data.canCreate}
+          onClose={() => setEditingDepartment(null)}
+          onSaved={() => {
+            setEditingDepartment(null);
+            void load();
+          }}
+        />
+      )}
+      {deletingDepartment && (
+        <DeleteDepartmentDialog
+          department={deletingDepartment}
+          onClose={() => setDeletingDepartment(null)}
+          onDeleted={() => {
+            setDeletingDepartment(null);
+            void load();
+          }}
+        />
+      )}
       <div className="flex flex-wrap gap-3">
         <Input
           className="max-w-sm"
@@ -263,6 +294,50 @@ export function DepartmentsView() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((d) => (
             <Card key={d.id} className="p-5">
+              <details className="relative float-right ml-2">
+                <summary
+                  aria-label={`Actions for ${d.name}`}
+                  className="cursor-pointer list-none rounded-lg p-2 text-secondary hover:bg-surface-muted"
+                >
+                  <MoreHorizontal size={18} />
+                </summary>
+                <div className="studio-popover absolute right-0 z-20 w-48 space-y-1 rounded-xl p-2">
+                  <Link
+                    className="block rounded-lg p-2 text-sm hover:bg-surface-muted"
+                    href={`/departments/${d.id}`}
+                  >
+                    View Department
+                  </Link>
+                  {d.can_manage && (
+                    <button
+                      type="button"
+                      className="block w-full rounded-lg p-2 text-left text-sm hover:bg-surface-muted"
+                      onClick={(e) => {
+                        e.currentTarget
+                          .closest("details")
+                          ?.removeAttribute("open");
+                        setEditingDepartment(d);
+                      }}
+                    >
+                      Edit Department
+                    </button>
+                  )}
+                  {d.can_delete && (
+                    <button
+                      type="button"
+                      className="block w-full rounded-lg p-2 text-left text-sm text-brand-ink hover:bg-surface-muted dark:text-brand"
+                      onClick={(e) => {
+                        e.currentTarget
+                          .closest("details")
+                          ?.removeAttribute("open");
+                        setDeletingDepartment(d);
+                      }}
+                    >
+                      Delete Department
+                    </button>
+                  )}
+                </div>
+              </details>
               <Link
                 href={`/departments/${d.id}`}
                 className="block break-words text-lg font-medium text-ink hover:text-brand"

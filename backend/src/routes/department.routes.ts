@@ -24,7 +24,13 @@ const create = z
   })
   .strict();
 const change = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("update"), ...fields }).strict(),
+  z
+    .object({
+      action: z.literal("update"),
+      ...fields,
+      memberIds: z.array(z.string().uuid()).max(500).optional(),
+    })
+    .strict(),
   z
     .object({
       action: z.literal("add_members"),

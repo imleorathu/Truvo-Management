@@ -17,3 +17,12 @@ INSERT INTO profiles(id,full_name) SELECT ('20000000-0000-4000-8000-'||lpad(n::t
 INSERT INTO auth.users SELECT id FROM profiles;
 INSERT INTO memberships(organization_id,user_id,role) SELECT '10000000-0000-4000-8000-000000000001',id,CASE full_name WHEN 'Person 1' THEN 'owner' WHEN 'Person 2' THEN 'department_manager' WHEN 'Person 6' THEN 'client' ELSE 'member' END FROM profiles WHERE full_name<>'Person 8';
 INSERT INTO memberships(organization_id,user_id,role) VALUES ('10000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000008','member');
+-- Historical references must survive archive without ON DELETE SET NULL firing.
+CREATE TABLE projects(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),department_id uuid REFERENCES departments(id) ON DELETE SET NULL);
+CREATE TABLE tasks(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),project_id uuid REFERENCES projects(id));
+CREATE TABLE project_members(project_id uuid REFERENCES projects(id),user_id uuid REFERENCES profiles(id));
+CREATE TABLE time_entries(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid REFERENCES profiles(id));
+CREATE TABLE attendance_records(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid REFERENCES profiles(id));
+CREATE TABLE invoices(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),project_id uuid REFERENCES projects(id));
+CREATE TABLE project_files(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),department_id uuid REFERENCES departments(id) ON DELETE SET NULL);
+CREATE TABLE workspace_invites(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),department_id uuid REFERENCES departments(id) ON DELETE SET NULL);

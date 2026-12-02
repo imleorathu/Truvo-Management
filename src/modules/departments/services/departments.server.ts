@@ -19,6 +19,7 @@ export async function loadDepartments(ctx: WorkspaceContext, id?: string) {
   let query = db
     .from("departments")
     .select("id,name,description,lead_id,status,created_at")
+    .is("archived_at", null)
     .eq("organization_id", ctx.organizationId)
     .order("name");
   if (id) query = query.eq("id", id);
@@ -114,7 +115,12 @@ export async function loadDepartments(ctx: WorkspaceContext, id?: string) {
         members: assigned,
         member_count: assigned.length,
         active_member_count: assigned.filter((m) => m.active).length,
-        can_manage: canManageDepartment(ctx.roles, ctx.user.id, d.lead_id),
+        can_manage:
+          hasPermission(ctx.permissions, "departments.edit") &&
+          canManageDepartment(ctx.roles, ctx.user.id, d.lead_id),
+        can_delete:
+          hasPermission(ctx.permissions, "departments.delete") &&
+          isDepartmentAdministrator(ctx.roles),
       };
     }),
     members: canSelect ? members : [],

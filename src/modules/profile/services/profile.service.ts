@@ -20,7 +20,7 @@ export async function getProfilePageData(
         .maybeSingle(),
       supabase
         .from("departments")
-        .select("id, name")
+        .select("id, name").is("archived_at", null)
         .eq("organization_id", ctx.organizationId)
         .order("name"),
       supabase

@@ -1,4 +1,4 @@
-import type oracledb from "oracledb";
+import oracledb from "oracledb";
 import { withConnection, withTransaction } from "../../config/oracle.js";
 import type { AuthContext } from "../../middleware/auth.middleware.js";
 import { generateId } from "../../utils/crypto.js";
@@ -43,7 +43,7 @@ export async function listDepartments(actor: AuthContext, id?: string) {
     const depts = await rows(
       c,
       `SELECT d.id,d.name,d.description,d.lead_user_id,d.status,d.created_at
-      FROM departments d WHERE d.organization_id=:org AND (:id IS NULL OR d.id=:id)
+      FROM departments d WHERE d.organization_id=:org AND d.archived_at IS NULL AND (:id IS NULL OR d.id=:id)
       AND (:allDepartments=1 OR d.lead_user_id=:actor OR EXISTS
         (SELECT 1 FROM memberships m WHERE m.organization_id=d.organization_id AND m.user_id=:actor AND m.department_id=d.id AND m.status='active'))
       ORDER BY d.name`,
@@ -97,6 +97,7 @@ export async function listDepartments(actor: AuthContext, id?: string) {
         active_member_count: assigned.filter((m) => m.active).length,
         members: assigned,
         can_manage: canManageDepartment(actor, d.LEAD_USER_ID as string | null),
+        can_delete: isDepartmentAdmin(actor),
       };
     });
     return {
@@ -135,7 +136,7 @@ export async function changeDepartment(
         dept = (
           await rows(
             c,
-            "SELECT id,lead_user_id FROM departments WHERE id=:id AND organization_id=:org FOR UPDATE",
+            "SELECT id,lead_user_id,name FROM departments WHERE id=:id AND organization_id=:org AND archived_at IS NULL FOR UPDATE",
             { id, org },
           )
         )[0];
@@ -162,6 +163,18 @@ export async function changeDepartment(
             : []),
         ]),
       ].sort();
+      // Include removals in the same stable lock order as additions.
+      const selectedBinds = Object.fromEntries(
+        selected.map((userId, index) => [`member${index}`, userId]),
+      );
+      const selectedClause = selected.length
+        ? ` OR user_id IN (${selected.map((_, index) => `:member${index}`).join(",")})`
+        : "";
+      await rows(
+        c,
+        `SELECT user_id FROM memberships WHERE organization_id=:org AND (department_id=:id${selectedClause}) ORDER BY user_id FOR UPDATE`,
+        { org, id, ...selectedBinds },
+      );
       for (const userId of selected) {
         const member = (
           await rows(
@@ -207,6 +220,22 @@ export async function changeDepartment(
             org,
           },
         );
+        if (payload.memberIds !== undefined) {
+          const current = await rows(
+            c,
+            "SELECT user_id FROM memberships WHERE organization_id=:org AND department_id=:id ORDER BY user_id FOR UPDATE",
+            { org, id },
+          );
+          for (const member of current) {
+            const userId = String(member.USER_ID);
+            if (!selected.includes(userId)) {
+              await c.execute(
+                "UPDATE memberships SET department_id=NULL,department_joined_at=NULL,department_added_by=NULL,updated_at=SYSTIMESTAMP WHERE organization_id=:org AND department_id=:id AND user_id=:userId",
+                { org, id, userId },
+              );
+            }
+          }
+        }
       } else if (action === "remove_member") {
         if (dept?.LEAD_USER_ID === payload.userId)
           throw new ConflictError(
@@ -217,13 +246,26 @@ export async function changeDepartment(
           { org, id, userId: payload.userId },
         );
       } else if (action === "delete") {
+        const archiveMembers = await rows(
+          c,
+          "SELECT user_id,department_joined_at,department_added_by FROM memberships WHERE organization_id=:org AND department_id=:id ORDER BY user_id",
+          { org, id },
+        );
         await c.execute(
           "UPDATE memberships SET department_id=NULL,department_joined_at=NULL,department_added_by=NULL WHERE organization_id=:org AND department_id=:id",
           { org, id },
         );
         await c.execute(
-          "DELETE FROM departments WHERE id=:id AND organization_id=:org",
-          { org, id },
+          "UPDATE departments SET archived_at=SYSTIMESTAMP,archived_by=:actor,archived_members=:archiveMembers,status='inactive',updated_at=SYSTIMESTAMP WHERE id=:id AND organization_id=:org",
+          {
+            org,
+            id,
+            actor: actor.userId,
+            archiveMembers: {
+              val: JSON.stringify(archiveMembers),
+              type: oracledb.CLOB,
+            },
+          },
         );
       } else if (action !== "add_members")
         throw new ValidationError("Unknown department operation.");
@@ -244,6 +286,8 @@ export async function changeDepartment(
           action: `department.${action}`,
           id: targetId,
           metadata: JSON.stringify({
+            departmentName: payload.name ?? dept?.NAME,
+            previousManagerId: dept?.LEAD_USER_ID,
             memberIds: selected,
             removedUserId: payload.userId,
           }),

@@ -42,6 +42,11 @@ export type Permission =
   | "team.workload.view"
   | "departments.view"
   | "departments.manage"
+  | "departments.edit"
+  | "departments.delete"
+  | "departments.members.add"
+  | "departments.members.remove"
+  | "departments.manager.assign"
   | "leave.view"
   | "leave.manage"
   | "leave.approve"
@@ -158,6 +163,11 @@ const FULL_PERMISSIONS: Permission[] = [
   "team.workload.view",
   "departments.view",
   "departments.manage",
+  "departments.edit",
+  "departments.delete",
+  "departments.members.add",
+  "departments.members.remove",
+  "departments.manager.assign",
   "leave.view",
   "leave.manage",
   "leave.approve",
@@ -229,6 +239,9 @@ const DEPARTMENT_MANAGER_PERMISSIONS: Permission[] = [
   ...PROJECT_MANAGER_PERMISSIONS,
   "dashboard.department.view",
   "departments.manage",
+  "departments.edit",
+  "departments.members.add",
+  "departments.members.remove",
   "leave.view",
   "leave.manage",
   "leave.approve",

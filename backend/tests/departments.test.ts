@@ -174,4 +174,113 @@ describe("Oracle department transactions and isolation", () => {
       });
     expect(execute).not.toHaveBeenCalled();
   });
+  it("archives without deleting any department, user, project or history row", async () => {
+    execute.mockImplementation(async (sql: string) => {
+      if (sql.startsWith("SELECT id,lead_user_id"))
+        return {
+          rows: [{ ID: "dept", LEAD_USER_ID: "manager", NAME: "Development" }],
+        };
+      if (sql.startsWith("SELECT user_id"))
+        return { rows: [{ USER_ID: "person" }] };
+      return { rowsAffected: 1 };
+    });
+    await changeDepartment(actor, "delete", "dept", {});
+    expect(execute.mock.calls.some(([sql]) => /DELETE FROM/i.test(sql))).toBe(
+      false,
+    );
+    expect(
+      execute.mock.calls.find(([sql]) =>
+        sql.includes("archived_at=SYSTIMESTAMP"),
+      )?.[1],
+    ).toMatchObject({ id: "dept", org: "org", actor: "owner" });
+    expect(commit).toHaveBeenCalledOnce();
+  });
+  it("replaces members atomically while keeping unchanged memberships", async () => {
+    execute.mockImplementation(async (sql: string) => {
+      if (sql.startsWith("SELECT id,lead_user_id"))
+        return { rows: [{ ID: "dept", LEAD_USER_ID: null }] };
+      if (sql.startsWith("SELECT m.department_id"))
+        return {
+          rows: [{ DEPARTMENT_ID: "dept", ROLE: "member", STATUS: "active" }],
+        };
+      if (sql.startsWith("SELECT user_id"))
+        return { rows: [{ USER_ID: "keep" }, { USER_ID: "remove" }] };
+      return { rowsAffected: 1 };
+    });
+    await changeDepartment(actor, "update", "dept", {
+      name: "Updated",
+      description: "Changed",
+      leadId: "keep",
+      status: "active",
+      memberIds: ["keep"],
+    });
+    const clears = execute.mock.calls.filter(([sql]) =>
+      sql.includes("UPDATE memberships SET department_id=NULL"),
+    );
+    expect(clears).toHaveLength(1);
+    expect(clears[0][1]).toMatchObject({
+      userId: "remove",
+      org: "org",
+      id: "dept",
+    });
+    expect(commit).toHaveBeenCalledOnce();
+  });
+  it("keeps legacy metadata-only updates from clearing members", async () => {
+    execute.mockImplementation(async (sql: string) =>
+      sql.startsWith("SELECT id,lead_user_id")
+        ? { rows: [{ ID: "dept", LEAD_USER_ID: null }] }
+        : { rows: [], rowsAffected: 1 },
+    );
+    await changeDepartment(actor, "update", "dept", {
+      name: "Updated",
+      status: "active",
+    });
+    expect(
+      execute.mock.calls.some(([sql]) =>
+        sql.includes("SET department_id=NULL"),
+      ),
+    ).toBe(false);
+  });
+  it("denies deletion for all non-administrative roles", async () => {
+    execute.mockResolvedValue({
+      rows: [{ ID: "dept", LEAD_USER_ID: actor.userId }],
+    });
+    for (const role of [
+      "department_manager",
+      "project_manager",
+      "account_manager",
+      "finance_manager",
+      "team_member",
+      "freelancer",
+      "client",
+    ] as const) {
+      await expect(
+        changeDepartment({ ...actor, role }, "delete", "dept", {}),
+      ).rejects.toMatchObject({ statusCode: 403 });
+    }
+    expect(
+      execute.mock.calls.some(([sql]) => sql.includes("UPDATE departments")),
+    ).toBe(false);
+  });
+  it("rolls back an edit if auditing fails after member removals", async () => {
+    execute.mockImplementation(async (sql: string) => {
+      if (sql.startsWith("SELECT id,lead_user_id"))
+        return { rows: [{ ID: "dept", LEAD_USER_ID: null }] };
+      if (sql.startsWith("SELECT user_id"))
+        return { rows: [{ USER_ID: "remove" }] };
+      if (sql.startsWith("INSERT INTO activity_logs"))
+        throw new Error("Audit failed");
+      return { rowsAffected: 1 };
+    });
+    await expect(
+      changeDepartment(actor, "update", "dept", {
+        name: "Changed",
+        leadId: null,
+        memberIds: [],
+        status: "active",
+      }),
+    ).rejects.toThrow("Audit failed");
+    expect(commit).not.toHaveBeenCalled();
+    expect(rollback).toHaveBeenCalledOnce();
+  });
 });

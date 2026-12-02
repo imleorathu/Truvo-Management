@@ -23,6 +23,7 @@ export const departmentChange = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("update"),
+      memberIds: z.array(z.string().uuid()).max(500).optional(),
       name: z.string().trim().min(1).max(120),
       description: z.string().trim().max(1000),
       leadId: z.string().uuid().nullable(),

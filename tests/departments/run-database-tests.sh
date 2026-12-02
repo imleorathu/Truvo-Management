@@ -11,5 +11,7 @@ trap cleanup EXIT
 export PGHOST="$test_dir" PGPORT=55432 PGDATABASE=postgres
 psql -X -v ON_ERROR_STOP=1 -f "$repo_dir/tests/departments/fixture.sql" >/dev/null
 psql -X -v ON_ERROR_STOP=1 -f "$repo_dir/supabase/migrations/0014_department_management.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 -f "$repo_dir/supabase/migrations/0017_department_edit_and_archive.sql" >/dev/null
 psql -X -v ON_ERROR_STOP=1 -f "$repo_dir/tests/departments/workflow.sql"
+psql -X -v ON_ERROR_STOP=1 -f "$repo_dir/tests/departments/edit-and-archive.sql"
 python3 "$repo_dir/tests/departments/concurrency.py"

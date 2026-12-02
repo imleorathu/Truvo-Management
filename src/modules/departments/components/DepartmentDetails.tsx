@@ -3,14 +3,9 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import {
-  Button,
-  Card,
-  Input,
-  Select,
-  Textarea,
-  UserAvatar,
-} from "@/components/ui";
+import { Button, Card, UserAvatar } from "@/components/ui";
+import { DepartmentEditor } from "./DepartmentEditor";
+import { DeleteDepartmentDialog } from "./DeleteDepartmentDialog";
 import { MemberPicker } from "./MemberPicker";
 import { departmentRequest } from "../services/department-client";
 import type { Department, DepartmentMember } from "../types/department.types";
@@ -35,20 +30,12 @@ export function DepartmentDetails({
   );
   const [deleting, setDeleting] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [leadId, setLeadId] = useState("");
-  const [status, setStatus] = useState("active");
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
       const next = await departmentRequest<Details>(`/${id}`);
       setData(next);
-      setName(next.department.name);
-      setDescription(next.department.description ?? "");
-      setLeadId(next.department.lead_id ?? "");
-      setStatus(next.department.status);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -82,19 +69,6 @@ export function DepartmentDetails({
       setError((e as Error).message);
       toast.error((e as Error).message);
     } finally {
-      setPending("");
-    }
-  }
-  async function removeDepartment() {
-    if (pending) return;
-    setPending("delete");
-    try {
-      await departmentRequest(`?id=${id}`, { method: "DELETE" });
-      toast.success("Department deleted.");
-      router.push("/departments");
-      router.refresh();
-    } catch (e) {
-      setError((e as Error).message);
       setPending("");
     }
   }
@@ -173,7 +147,7 @@ export function DepartmentDetails({
                 >
                   Edit Department
                 </Button>
-                {canAssignManager && (
+                {d.can_delete && (
                   <Button
                     variant="ghost"
                     disabled={!!pending}
@@ -186,83 +160,28 @@ export function DepartmentDetails({
             )}
           </Card>
           {editing && (
-            <Card className="p-5">
-              <form
-                className="space-y-4"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void mutate(
-                    "update",
-                    { name, description, leadId: leadId || null, status },
-                    "Department updated.",
-                  );
-                }}
-              >
-                <label className="block text-sm text-ink">
-                  Department Name
-                  <Input
-                    required
-                    maxLength={120}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    disabled={!!pending}
-                  />
-                </label>
-                <label className="block text-sm text-ink">
-                  Description
-                  <Textarea
-                    maxLength={1000}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    disabled={!!pending}
-                  />
-                </label>
-                <label className="block text-sm text-ink">
-                  Department Manager
-                  <Select
-                    value={leadId}
-                    disabled={!canAssignManager || !!pending}
-                    onChange={(e) => setLeadId(e.target.value)}
-                  >
-                    <option value="">Unassigned</option>
-                    {data.members
-                      .filter((m) => !m.department_id || m.department_id === id)
-                      .map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                  </Select>
-                </label>
-                <label className="block text-sm text-ink">
-                  Status
-                  <Select
-                    value={status}
-                    disabled={!!pending}
-                    onChange={(e) => setStatus(e.target.value)}
-                  >
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                  </Select>
-                </label>
-                <Button
-                  type="submit"
-                  loading={pending === "update"}
-                  disabled={!!pending}
-                  loadingText="Saving…"
-                >
-                  Save Changes
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={!!pending}
-                  onClick={() => setEditing(false)}
-                >
-                  Cancel
-                </Button>
-              </form>
-            </Card>
+            <DepartmentEditor
+              key={d.id}
+              department={d}
+              members={data.members}
+              canAssignManager={canAssignManager}
+              onClose={() => setEditing(false)}
+              onSaved={() => {
+                setEditing(false);
+                void load();
+                router.refresh();
+              }}
+            />
+          )}
+          {deleting && (
+            <DeleteDepartmentDialog
+              department={d}
+              onClose={() => setDeleting(false)}
+              onDeleted={() => {
+                router.push("/departments");
+                router.refresh();
+              }}
+            />
           )}
           {adding && (
             <Card className="space-y-4 p-5">
@@ -355,7 +274,7 @@ export function DepartmentDetails({
           </Card>
         </>
       )}
-      {(confirm || deleting) && (
+      {confirm && (
         <div
           role="dialog"
           aria-modal="true"
@@ -364,14 +283,11 @@ export function DepartmentDetails({
         >
           <Card className="max-w-md space-y-4 p-6">
             <h2 id="department-confirm-title" className="text-lg text-ink">
-              {deleting ? "Delete department?" : `Remove ${confirm?.name}?`}
+              {`Remove ${confirm?.name}?`}
             </h2>
             <p className="text-sm text-muted">
-              {deleting
-                ? "Department assignments will be cleared."
-                : "This removes the department assignment."}{" "}
-              User accounts, tasks, project assignments and activity history are
-              preserved.
+              This removes the department assignment. User accounts, tasks,
+              project assignments and activity history are preserved.
             </p>
             <div className="flex gap-3">
               <Button
@@ -387,19 +303,17 @@ export function DepartmentDetails({
               </Button>
               <Button
                 loading={!!pending}
-                loadingText={deleting ? "Deleting…" : "Removing Member..."}
+                loadingText="Removing Member..."
                 disabled={!!pending}
                 onClick={() =>
-                  deleting
-                    ? void removeDepartment()
-                    : void mutate(
-                        "remove_member",
-                        { userId: confirm!.id },
-                        "Member Removed Successfully.",
-                      )
+                  void mutate(
+                    "remove_member",
+                    { userId: confirm!.id },
+                    "Member Removed Successfully.",
+                  )
                 }
               >
-                {deleting ? "Delete Department" : "Remove from Department"}
+                Remove from Department
               </Button>
             </div>
           </Card>

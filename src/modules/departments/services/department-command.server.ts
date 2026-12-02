@@ -1,4 +1,6 @@
 import "server-only";
+import { hasPermission, type Permission } from "@/lib/rbac/permissions";
+import { isDepartmentAdministrator } from "./department-policy";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -25,6 +27,26 @@ export async function departmentCommand(
       { error: "Authentication required." },
       { status: 401 },
     );
+  const required: Permission =
+    action === "delete"
+      ? "departments.delete"
+      : action === "update"
+        ? "departments.edit"
+        : action === "add_members"
+          ? "departments.members.add"
+          : action === "remove_member"
+            ? "departments.members.remove"
+            : "departments.manage";
+  if (
+    !hasPermission(ctx.permissions, required) ||
+    ctx.roles.includes("client") ||
+    (action === "delete" && !isDepartmentAdministrator(ctx.roles))
+  ) {
+    return NextResponse.json(
+      { error: "You cannot perform this department operation." },
+      { status: 403 },
+    );
+  }
   if (action !== "create" && !z.string().uuid().safeParse(id).success)
     return NextResponse.json(
       { error: "Invalid department ID." },
@@ -59,6 +81,7 @@ export async function departmentCommand(
   }
   for (const path of [
     "/departments",
+    ...(id ? [`/departments/${id}`] : []),
     "/team",
     "/users",
     "/profile",

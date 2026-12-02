@@ -22,5 +22,6 @@ export type Department = {
   member_count: number;
   active_member_count: number;
   can_manage: boolean;
+  can_delete: boolean;
   members: DepartmentMember[];
 };

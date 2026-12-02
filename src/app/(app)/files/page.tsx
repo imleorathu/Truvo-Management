@@ -25,7 +25,7 @@ export default async function FilesPage() {
       ? Promise.resolve({ data: [] as { id: string; name: string }[] })
       : supabase.from("clients").select("id, name").eq("organization_id", ctx.organizationId).order("name").limit(200),
     supabase.from("projects").select("id, title").eq("organization_id", ctx.organizationId).order("title").limit(200),
-    supabase.from("departments").select("id, name").eq("organization_id", ctx.organizationId).order("name").limit(100),
+    supabase.from("departments").select("id, name").is("archived_at", null).eq("organization_id", ctx.organizationId).order("name").limit(100),
     isRestrictedRole
       ? supabase
           .from("project_members")

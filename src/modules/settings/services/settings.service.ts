@@ -31,7 +31,7 @@ export async function getSettingsPageData(
       .order("provider"),
     supabase
       .from("departments")
-      .select("id, name")
+      .select("id, name").is("archived_at", null)
       .eq("organization_id", ctx.organizationId)
       .order("name")
       .limit(50),

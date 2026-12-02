@@ -140,7 +140,7 @@ export async function getProjectsPageData(
           .limit(200),
         supabase
           .from("departments")
-          .select("id, name")
+          .select("id, name").is("archived_at", null)
           .eq("organization_id", ctx.organizationId)
           .order("name")
           .limit(100),
