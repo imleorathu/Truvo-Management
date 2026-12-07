@@ -8,6 +8,7 @@ import { hasPermission, type Permission } from "@/lib/rbac/permissions";
 import { TruvoLogo } from "@/components/brand/truvo-logo";
 import { GlobalSearch } from "@/components/shared/GlobalSearch";
 import { NotificationCenter } from "@/components/shared/NotificationCenter";
+import { InstallAppButton } from "@/components/pwa/InstallAppButton";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { UserMenu } from "./UserMenu";
 import { APPLE_SPRING_SNAPPY } from "@/utils/motion";
@@ -108,6 +109,8 @@ export function AppHeader({
             </AnimatePresence>
           </div>
         )}
+
+        <InstallAppButton />
 
         {canUseAssistant && (
           <Link

@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Database, KeyRound, Moon, Palette, Plug, ShieldCheck, Sun, Users } from "lucide-react";
+import { CheckCircle2, Database, Download, KeyRound, Laptop, Moon, Palette, Plug, ShieldCheck, Smartphone, Sun, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Card, FieldLabel, Input, ParticleButton, StatusPill } from "@/components/ui";
 import { SegmentedControl } from "@/components/apple/segmented-control";
 import { TruvoLogo } from "@/components/brand/truvo-logo";
+import { usePwaInstall } from "@/components/pwa/PwaProvider";
 import { useTheme } from "@/hooks";
 import { updateWorkspaceSettings } from "@/lib/actions";
 import { InvitationsManager } from "./InvitationsManager";
@@ -15,6 +16,7 @@ import type { SettingsPageData, SettingsTab } from "../types/settings.types";
 export function SettingsView({ data }: { data: SettingsPageData }) {
   const [tab, setTab] = useState<SettingsTab>("general");
   const { theme, setTheme } = useTheme();
+  const { canInstall, isInstalled, promptInstall } = usePwaInstall();
   const [saving, setSaving] = useState(false);
 
   async function handleSaveWorkspace(formData: FormData) {
@@ -42,6 +44,7 @@ export function SettingsView({ data }: { data: SettingsPageData }) {
           { value: "appearance", label: "Appearance" },
           { value: "security", label: "Security" },
           { value: "integrations", label: "Integrations" },
+          { value: "application", label: "Application" },
         ]}
       />
 
@@ -255,6 +258,65 @@ export function SettingsView({ data }: { data: SettingsPageData }) {
             )}
           </div>
         </Card>
+      )}
+
+      {tab === "application" && (
+        <div className="space-y-5">
+          <Card className="p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 text-[14px] font-medium text-ink">
+                  <Laptop size={17} className="text-brand" /> Install TRUVO Desktop & Mobile App
+                </div>
+                <p className="mt-1 text-[13px] text-secondary">
+                  Run TRUVO Agency OS as a standalone application with its own window, dock/taskbar icon, and fast static asset loading.
+                </p>
+              </div>
+              {isInstalled ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1.5 text-[12px] font-medium text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 size={14} /> Installed (Standalone Mode)
+                </span>
+              ) : canInstall ? (
+                <Button type="button" size="sm" onClick={() => void promptInstall()}>
+                  <Download size={14} /> Install TRUVO App
+                </Button>
+              ) : (
+                <span className="rounded-full border border-line bg-surface-muted px-3 py-1.5 text-[12px] text-secondary">
+                  Use browser menu to install
+                </span>
+              )}
+            </div>
+          </Card>
+
+          <div className="grid gap-5 md:grid-cols-2">
+            <Card className="p-5">
+              <div className="flex items-center gap-2 text-[13px] font-medium text-ink">
+                <Laptop size={15} className="text-brand" /> Desktop (Windows & macOS)
+              </div>
+              <ul className="mt-3 space-y-2 text-[12px] leading-5 text-secondary">
+                <li>
+                  <strong className="text-ink">Google Chrome / Microsoft Edge:</strong> Click the install icon in the address bar (or Menu → Install TRUVO Agency OS).
+                </li>
+                <li>
+                  <strong className="text-ink">macOS Safari (Sonoma+):</strong> Click Share → Add to Dock to launch TRUVO in a dedicated window.
+                </li>
+              </ul>
+            </Card>
+            <Card className="p-5">
+              <div className="flex items-center gap-2 text-[13px] font-medium text-ink">
+                <Smartphone size={15} className="text-brand" /> Mobile (Android & iOS)
+              </div>
+              <ul className="mt-3 space-y-2 text-[12px] leading-5 text-secondary">
+                <li>
+                  <strong className="text-ink">Android Chrome:</strong> Tap the browser menu (⋮) → Install app / Add to Home screen.
+                </li>
+                <li>
+                  <strong className="text-ink">iOS Safari:</strong> Tap the Share button → Add to Home Screen → Add.
+                </li>
+              </ul>
+            </Card>
+          </div>
+        </div>
       )}
     </div>
   );

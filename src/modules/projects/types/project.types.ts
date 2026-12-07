@@ -53,6 +53,47 @@ export type ProjectMemberRecord = {
   created_at: string;
 };
 
+export type ProjectMemberProgressRow = {
+  userId: string;
+  fullName: string;
+  avatarUrl: string | null;
+  role: string | null;
+  assignedTasks: number;
+  completedTasks: number;
+  inProgressTasks: number;
+  pendingTasks: number;
+  completionPct: number;
+  status: "completed" | "in_progress" | "not_started" | "unassigned";
+  tasks: {
+    id: string;
+    title: string;
+    status: string;
+    priority: string;
+    due_date: string | null;
+    memberStatus: "pending" | "in_progress" | "completed";
+  }[];
+};
+
+export type ProjectTeamCompletionOverview = {
+  totalProjectMembers: number;
+  membersWithWork: number;
+  completedMembers: number;
+  inProgressMembers: number;
+  notStartedMembers: number;
+  unassignedMembers: number;
+  memberCompletionPct: number;
+  totalTasks: number;
+  completedTasks: number;
+  inProgressTasks: number;
+  pendingTasks: number;
+  overdueTasks: number;
+  taskCompletionPct: number;
+  totalAssignments: number;
+  completedAssignments: number;
+  assignmentCompletionPct: number;
+  members: ProjectMemberProgressRow[];
+};
+
 export type ProjectDetailData = {
   project: ProjectRecord & { client_name: string | null };
   tasks: {
@@ -84,6 +125,8 @@ export type ProjectDetailData = {
   }[];
   projectMembers: ProjectMemberRecord[];
   projectMembersError?: string | null;
+  teamCompletion?: ProjectTeamCompletionOverview | null;
+  canViewTeamProgress: boolean;
   orgMembers: ProjectOption[];
   canViewTeam: boolean;
   canViewFinancials: boolean;

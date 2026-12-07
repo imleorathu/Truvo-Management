@@ -77,6 +77,7 @@ export function MyWorkView({
 
   // Complete Task confirmation dialog state
   const [confirmCompleteOpen, setConfirmCompleteOpen] = useState(false);
+  const [completionComment, setCompletionComment] = useState("");
   const [completingTask, setCompletingTask] = useState(false);
 
   const selectedTask = useMemo(
@@ -84,11 +85,15 @@ export function MyWorkView({
     [tasks, selectedTaskId],
   );
 
+  const isMyAssignmentCompleted = (t: MyWorkTask) =>
+    t.myAssignmentStatus === "completed" || t.status === "completed";
+
   const filteredTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
     return tasks.filter((t) => {
-      if (filter === "active" && t.status === "completed") return false;
-      if (filter === "completed" && t.status !== "completed") return false;
+      const done = t.myAssignmentStatus === "completed" || t.status === "completed";
+      if (filter === "active" && done) return false;
+      if (filter === "completed" && !done) return false;
       if (
         q &&
         !t.title.toLowerCase().includes(q) &&
@@ -103,7 +108,9 @@ export function MyWorkView({
 
   const stats = useMemo(() => {
     const totalTasks = tasks.length;
-    const completedTasks = tasks.filter((t) => t.status === "completed").length;
+    const completedTasks = tasks.filter(
+      (t) => t.myAssignmentStatus === "completed" || t.status === "completed",
+    ).length;
     const activeTasks = totalTasks - completedTasks;
     const totalChecks = tasks.reduce((s, t) => s + t.progress.totalCount, 0);
     const doneChecks = tasks.reduce((s, t) => s + t.progress.completedCount, 0);
@@ -246,14 +253,22 @@ export function MyWorkView({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            comment: completionComment.trim() || undefined,
+          }),
         },
       );
 
       const data = (await res.json().catch(() => ({}))) as {
         success?: boolean;
         error?: string;
-        completedAt?: string;
-        completedBy?: string;
+        status?: string;
+        myCompletedAt?: string;
+        completedAt?: string | null;
+        completedBy?: string | null;
+        completedAssigneesCount?: number;
+        totalAssigneesCount?: number;
+        allAssigneesCompleted?: boolean;
       };
 
       if (!res.ok || !data.success) {
@@ -263,21 +278,33 @@ export function MyWorkView({
         return;
       }
 
+      const nowIso = data.myCompletedAt ?? new Date().toISOString();
       setTasks((prev) =>
         prev.map((t) =>
           t.id === selectedTask.id
             ? {
                 ...t,
-                status: "completed",
-                completedAt: data.completedAt ?? new Date().toISOString(),
+                status: data.status ?? t.status,
+                myAssignmentStatus: "completed",
+                myCompletedAt: nowIso,
+                completedAt: data.completedAt ?? t.completedAt,
                 completedBy: data.completedBy ?? t.completedBy,
+                completedAssigneesCount:
+                  data.completedAssigneesCount ?? t.completedAssigneesCount + 1,
+                totalAssigneesCount:
+                  data.totalAssigneesCount ?? t.totalAssigneesCount,
               }
             : t,
         ),
       );
 
       setConfirmCompleteOpen(false);
-      toast.success(`"${selectedTask.title}" marked as completed.`);
+      setCompletionComment("");
+      const multiNote =
+        (data.totalAssigneesCount ?? 1) > 1
+          ? ` (${data.completedAssigneesCount}/${data.totalAssigneesCount} members completed)`
+          : "";
+      toast.success(`"${selectedTask.title}" marked as completed${multiNote}.`);
       router.refresh();
     } catch {
       toast.error("Unable to complete this task. Please try again.");
@@ -374,7 +401,7 @@ export function MyWorkView({
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filteredTasks.map((task) => {
-            const isDone = task.status === "completed";
+            const isDone = isMyAssignmentCompleted(task);
             return (
               <button
                 key={task.id}
@@ -401,7 +428,7 @@ export function MyWorkView({
                         {task.title}
                       </h3>
                     </div>
-                    <StatusPill value={task.status} />
+                    <StatusPill value={isDone ? "completed" : task.status} />
                   </div>
 
                   {task.description && (
@@ -410,13 +437,17 @@ export function MyWorkView({
                     </p>
                   )}
 
-                  {/* Checklist Progress */}
+                  {/* Checklist & Multi-Assignee Progress */}
                   <div className="mt-4 rounded-[10px] border border-line bg-surface-muted/60 p-3">
                     <div className="flex items-center justify-between text-[12px]">
                       <span className="font-medium text-ink">
                         {task.progress.totalCount > 0
                           ? `${task.progress.completedCount} / ${task.progress.totalCount} Completed`
-                          : "No checklist items"}
+                          : task.totalAssigneesCount > 1
+                            ? `${task.completedAssigneesCount} / ${task.totalAssigneesCount} Members Completed`
+                            : isDone
+                              ? "Completed ✓"
+                              : "Direct completion"}
                       </span>
                       <span className="font-mono text-[11px] font-medium text-brand">
                         {task.progress.totalCount > 0
@@ -510,17 +541,54 @@ export function MyWorkView({
             </div>
 
             <div className="min-h-0 flex-1 space-y-6 overflow-y-auto py-5">
-              {/* Assigned Collaborators */}
+              {/* Assigned Collaborators & Individual Completion Progress */}
               {selectedTask.assignees && selectedTask.assignees.length > 0 && (
                 <div className="rounded-[10px] border border-line bg-surface-muted/40 p-3.5">
-                  <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-muted">
-                    Assigned Members ({selectedTask.assignees.length})
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                      Assigned Members ({selectedTask.assignees.length})
+                    </span>
+                    {selectedTask.totalAssigneesCount > 1 && (
+                      <span className="rounded-full bg-brand/10 px-2 py-0.5 font-mono text-[11px] font-medium text-brand">
+                        {selectedTask.completedAssigneesCount} /{" "}
+                        {selectedTask.totalAssigneesCount} Members Completed
+                      </span>
+                    )}
                   </div>
-                  <TaskAssigneesGroup
-                    assignees={selectedTask.assignees}
-                    size="xs"
-                    showNames="full"
-                  />
+                  <div className="flex flex-wrap gap-2">
+                    {selectedTask.assignees.map((member) => (
+                      <div
+                        key={member.id}
+                        className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-2.5 py-1 text-[12px]"
+                      >
+                        <UserAvatar
+                          userId={member.id}
+                          src={member.avatarUrl}
+                          name={member.name}
+                          size="xs"
+                        />
+                        <span className="font-medium text-ink">
+                          {member.name}
+                        </span>
+                        <span
+                          className={cn(
+                            "rounded-full px-1.5 py-0.5 text-[10px] font-medium",
+                            member.status === "completed"
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : member.status === "in_progress"
+                                ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                : "bg-surface-muted text-muted",
+                          )}
+                        >
+                          {member.status === "completed"
+                            ? "Completed"
+                            : member.status === "in_progress"
+                              ? "In Progress"
+                              : "Not Started"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
               {selectedTask.description && (
@@ -762,15 +830,23 @@ export function MyWorkView({
                     Open your own assignments to update work.
                   </Link>
                 </p>
-              ) : selectedTask.status === "completed" ? (
-                <div className="flex items-center justify-between rounded-[10px] border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-[13px] text-emerald-700 dark:text-emerald-300">
+              ) : isMyAssignmentCompleted(selectedTask) ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-[13px] text-emerald-700 dark:text-emerald-300">
                   <span className="inline-flex items-center gap-2 font-medium">
                     <CheckCircle2 size={16} />
-                    Task Completed
+                    Completed ✓
+                    {selectedTask.totalAssigneesCount > 1 && (
+                      <span className="font-mono text-[11px]">
+                        ({selectedTask.completedAssigneesCount}/
+                        {selectedTask.totalAssigneesCount} members)
+                      </span>
+                    )}
                   </span>
-                  {selectedTask.completedAt && (
+                  {(selectedTask.myCompletedAt || selectedTask.completedAt) && (
                     <span className="font-mono text-[12px]">
-                      {formatDateTimeInTz(selectedTask.completedAt)}
+                      {formatDateTimeInTz(
+                        (selectedTask.myCompletedAt || selectedTask.completedAt)!,
+                      )}
                     </span>
                   )}
                 </div>
@@ -800,14 +876,19 @@ export function MyWorkView({
                   <div className="text-[12px] text-secondary">
                     {selectedTask.progress.totalCount > 0
                       ? `All ${selectedTask.progress.totalCount}/${selectedTask.progress.totalCount} checklist items completed.`
-                      : "Ready to mark this task as completed."}
+                      : "No checklist required — mark your assignment as completed when ready."}
                   </div>
                   <Button
                     type="button"
                     size="lg"
-                    onClick={() => setConfirmCompleteOpen(true)}
+                    disabled={completingTask}
+                    onClick={() => {
+                      setCompletionComment("");
+                      setConfirmCompleteOpen(true);
+                    }}
                   >
-                    <CheckCircle2 size={16} /> Complete Task
+                    <CheckCircle2 size={16} />{" "}
+                    {completingTask ? "Completing..." : "Mark as Completed"}
                   </Button>
                 </div>
               )}
@@ -947,9 +1028,28 @@ export function MyWorkView({
               <div className="flex justify-between gap-2">
                 <span className="text-muted">Completion</span>
                 <span className="font-mono font-medium text-brand">
-                  {selectedTask.progress.percentage}%
+                  {selectedTask.progress.totalCount > 0
+                    ? `${selectedTask.progress.percentage}%`
+                    : "Direct completion"}
                 </span>
               </div>
+            </div>
+
+            <div className="mt-4">
+              <label
+                htmlFor="direct-completion-comment"
+                className="mb-1.5 block text-[12px] font-medium text-ink"
+              >
+                Completion note (optional)
+              </label>
+              <Textarea
+                id="direct-completion-comment"
+                rows={3}
+                value={completionComment}
+                disabled={completingTask}
+                onChange={(e) => setCompletionComment(e.target.value)}
+                placeholder="Summarize what you completed or share handoff notes..."
+              />
             </div>
 
             <div className="mt-5 flex items-center justify-end gap-2">
@@ -967,7 +1067,7 @@ export function MyWorkView({
                 loadingText="Completing..."
                 onClick={handleConfirmCompleteTask}
               >
-                Confirm & Complete Task
+                Mark as Completed
               </Button>
             </div>
           </Card>

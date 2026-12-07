@@ -1,5 +1,9 @@
 import { createClient } from "@/services/supabase/server";
 import { createAdminClient } from "@/services/supabase/admin";
+import {
+  loadAssigneeCompletionMap,
+  resolveAssigneeStatus,
+} from "./assignment-completion";
 import type { WorkspaceContext } from "@/types";
 import type {
   ChecklistCommentRecord,
@@ -107,38 +111,44 @@ export async function getMyWorkTasks(
     nameMap.set(m.user_id, m.profiles?.full_name ?? "Team Member");
   }
 
-  const [checklistsRes, completionsRes, commentsRes, allTaskAssigneesRes] =
-    await Promise.all([
-      supabase
-        .from("task_checklists")
-        .select("id, task_id, title, completed, position, created_at")
-        .eq("organization_id", ctx.organizationId)
-        .in("task_id", taskIds)
-        .order("position", { ascending: true })
-        .order("created_at", { ascending: true }),
-      supabase
-        .from("task_checklist_completions")
-        .select(
-          "id, checklist_item_id, task_id, assigned_user_id, is_completed, completed_by, completed_at, updated_at",
-        )
-        .eq("organization_id", ctx.organizationId)
-        .eq("assigned_user_id", ctx.user.id)
-        .in("task_id", taskIds),
-      supabase
-        .from("task_checklist_comments")
-        .select(
-          "id, checklist_item_id, task_id, assigned_user_id, author_user_id, action_type, comment_text, created_at",
-        )
-        .eq("organization_id", ctx.organizationId)
-        .eq("assigned_user_id", ctx.user.id)
-        .in("task_id", taskIds)
-        .order("created_at", { ascending: false }),
-      (createAdminClient() ?? supabase)
-        .from("task_assignments")
-        .select("task_id, assigned_user_id")
-        .eq("organization_id", ctx.organizationId)
-        .in("task_id", taskIds),
-    ]);
+  const [
+    checklistsRes,
+    completionsRes,
+    commentsRes,
+    allTaskAssigneesRes,
+    assigneeCompletionMap,
+  ] = await Promise.all([
+    supabase
+      .from("task_checklists")
+      .select("id, task_id, title, completed, position, created_at")
+      .eq("organization_id", ctx.organizationId)
+      .in("task_id", taskIds)
+      .order("position", { ascending: true })
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("task_checklist_completions")
+      .select(
+        "id, checklist_item_id, task_id, assigned_user_id, is_completed, completed_by, completed_at, updated_at",
+      )
+      .eq("organization_id", ctx.organizationId)
+      .eq("assigned_user_id", ctx.user.id)
+      .in("task_id", taskIds),
+    supabase
+      .from("task_checklist_comments")
+      .select(
+        "id, checklist_item_id, task_id, assigned_user_id, author_user_id, action_type, comment_text, created_at",
+      )
+      .eq("organization_id", ctx.organizationId)
+      .eq("assigned_user_id", ctx.user.id)
+      .in("task_id", taskIds)
+      .order("created_at", { ascending: false }),
+    (createAdminClient() ?? supabase)
+      .from("task_assignments")
+      .select("task_id, assigned_user_id")
+      .eq("organization_id", ctx.organizationId)
+      .in("task_id", taskIds),
+    loadAssigneeCompletionMap(ctx.organizationId, taskIds),
+  ]);
 
   const assigneesByTask = new Map<string, Set<string>>();
   for (const row of allTaskAssigneesRes.data ?? []) {
@@ -208,14 +218,52 @@ export async function getMyWorkTasks(
 
   return allTasks.map((t) => {
     const taskId = String(t.id);
+    const taskStatus = String(t.status);
     const checklist = checklistsByTask.get(taskId) ?? [];
+    const progress = computeChecklistProgress(checklist);
     const collabSet = new Set<string>(assigneesByTask.get(taskId) ?? []);
     if (t.assignee_id) collabSet.add(String(t.assignee_id));
-    const assignees = Array.from(collabSet).map((uid) => ({
-      id: uid,
-      name: nameMap.get(uid) ?? "Team Member",
-      avatarUrl: avatarMap.get(uid) ?? null,
-    }));
+    const perUserDone = assigneeCompletionMap.get(taskId);
+
+    const assignees = Array.from(collabSet).map((uid) => {
+      const doneRec = perUserDone?.get(uid);
+      const status = resolveAssigneeStatus({
+        taskStatus,
+        userCompletedAt: doneRec?.completedAt ?? null,
+        userChecklistCompletedCount:
+          uid === ctx.user.id ? progress.completedCount : 0,
+      });
+      return {
+        id: uid,
+        name: nameMap.get(uid) ?? "Team Member",
+        avatarUrl: avatarMap.get(uid) ?? null,
+        status,
+        completedAt:
+          doneRec?.completedAt ??
+          (taskStatus === "completed" && t.completed_at
+            ? String(t.completed_at)
+            : null),
+      };
+    });
+
+    const completedAssigneesCount = assignees.filter(
+      (a) => a.status === "completed",
+    ).length;
+    const totalAssigneesCount = Math.max(1, assignees.length);
+    const myEntry = assignees.find((a) => a.id === ctx.user.id);
+    const myAssignmentStatus =
+      myEntry?.status ??
+      resolveAssigneeStatus({
+        taskStatus,
+        userCompletedAt: perUserDone?.get(ctx.user.id)?.completedAt ?? null,
+        userChecklistCompletedCount: progress.completedCount,
+      });
+    const myCompletedAt =
+      myEntry?.completedAt ??
+      perUserDone?.get(ctx.user.id)?.completedAt ??
+      (taskStatus === "completed" && t.completed_at
+        ? String(t.completed_at)
+        : null);
 
     return {
       id: taskId,
@@ -223,14 +271,18 @@ export async function getMyWorkTasks(
       projectTitle: projectMap.get(String(t.project_id)) ?? "Workspace Project",
       title: String(t.title),
       description: t.description ? String(t.description) : null,
-      status: String(t.status),
+      status: taskStatus,
+      myAssignmentStatus,
+      myCompletedAt,
+      completedAssigneesCount,
+      totalAssigneesCount,
       priority: String(t.priority),
       dueDate: t.due_date ? String(t.due_date) : null,
       createdAt: String(t.created_at),
       completedAt: t.completed_at ? String(t.completed_at) : null,
       completedBy: t.completed_by ? String(t.completed_by) : null,
       checklist,
-      progress: computeChecklistProgress(checklist),
+      progress,
       assignees,
     };
   });

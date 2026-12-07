@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Instrument_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "sonner";
+import { PwaProvider } from "@/components/pwa/PwaProvider";
 
 const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
@@ -17,16 +18,27 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#FA3002",
+};
+
 export const metadata: Metadata = {
   title: "TRUVO Agency OS",
-  description: "Operations, creative production, and billing workspace for TRUVO",
+  description: "TRUVO Agency OS project and business management platform.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "TRUVO",
+  },
   icons: {
     icon: [
       { url: "/brand/truvo-icon-orange.svg", type: "image/svg+xml" },
-      { url: "/icons/truvo-icon.png", type: "image/png" },
+      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
     ],
     shortcut: "/brand/truvo-icon-orange.svg",
-    apple: "/icons/truvo-icon.png",
+    apple: "/icons/apple-touch-icon.png",
   },
 };
 
@@ -50,7 +62,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="bg-canvas font-sans text-ink antialiased">
-        {children}
+        <PwaProvider>{children}</PwaProvider>
         <Toaster
           position="top-right"
           toastOptions={{

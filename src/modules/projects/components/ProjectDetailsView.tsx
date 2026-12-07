@@ -31,6 +31,7 @@ import {
   updateProjectStatus,
 } from "@/lib/actions";
 import type { ProjectDetailData, ProjectMemberRecord } from "../types/project.types";
+import { ProjectTeamCompletionCard } from "./ProjectTeamCompletionCard";
 
 const BASE_TABS = [
   ["overview", "Overview"],
@@ -65,6 +66,8 @@ export function ProjectDetailsView({
     comments,
     orgMembers,
     canViewTeam,
+    canViewTeamProgress,
+    teamCompletion,
     canViewFinancials,
     canManageMembers,
     canUpdateStatus,
@@ -390,6 +393,12 @@ export function ProjectDetailsView({
               )}
             </div>
           </Card>
+
+          {canViewTeamProgress && teamCompletion && (
+            <div className="lg:col-span-2">
+              <ProjectTeamCompletionCard overview={teamCompletion} />
+            </div>
+          )}
         </div>
       )}
 
@@ -635,7 +644,11 @@ export function ProjectDetailsView({
       )}
 
       {activeTab === "team" && canViewTeam && (
-        <div className="grid gap-6 lg:grid-cols-[1.2fr_.8fr]">
+        <div className="space-y-6">
+          {canViewTeamProgress && teamCompletion && (
+            <ProjectTeamCompletionCard overview={teamCompletion} />
+          )}
+          <div className="grid gap-6 lg:grid-cols-[1.2fr_.8fr]">
           <Card className="divide-y divide-line">
             <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
               <span className="text-[14px] font-medium text-ink">
@@ -790,6 +803,7 @@ export function ProjectDetailsView({
               </form>
             </Card>
           )}
+          </div>
         </div>
       )}
 

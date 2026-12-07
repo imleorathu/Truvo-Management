@@ -2,6 +2,9 @@ import { readOrganizationRows } from "@/services/supabase/organization-read";
 import { createClient } from "@/services/supabase/server";
 import { createAdminClient } from "@/services/supabase/admin";
 import { hasPermission } from "@/lib/rbac/permissions";
+import { getLocalWorkDate } from "@/utils";
+import { loadAssigneeCompletionMap } from "@/modules/my-work/services/assignment-completion";
+import { computeProjectTeamCompletion } from "./project-progress";
 import {
   createRequestId,
   logServerError,
@@ -591,13 +594,31 @@ export async function getProjectDetailData(
   const rawProjectTasks = (tasksRes.data ?? []) as ProjectDetailData["tasks"];
   const projectTaskIds = rawProjectTasks.map((t) => t.id);
   const assigneesByTaskId = new Map<string, string[]>();
+  const canViewTeamProgress =
+    canViewTeam &&
+    (["owner", "admin", "department_manager", "project_manager"].includes(
+      ctx.role,
+    ) ||
+      project.manager_id === ctx.user.id);
+
+  let assigneeCompletions = new Map<
+    string,
+    Map<string, { completedAt: string; comment: string | null }>
+  >();
+
   if (projectTaskIds.length > 0) {
-    const taskAssignRes = await (createAdminClient() ?? supabase)
-      .from("task_assignments")
-      .select("task_id, assigned_user_id")
-      .eq("organization_id", ctx.organizationId)
-      .in("task_id", projectTaskIds)
-      .limit(1000);
+    const [taskAssignRes, compMap] = await Promise.all([
+      (createAdminClient() ?? supabase)
+        .from("task_assignments")
+        .select("task_id, assigned_user_id")
+        .eq("organization_id", ctx.organizationId)
+        .in("task_id", projectTaskIds)
+        .limit(1000),
+      canViewTeamProgress
+        ? loadAssigneeCompletionMap(ctx.organizationId, projectTaskIds)
+        : Promise.resolve(assigneeCompletions),
+    ]);
+    assigneeCompletions = compMap;
     for (const row of taskAssignRes.data ?? []) {
       const tid = String(row.task_id);
       const uid = String(row.assigned_user_id);
@@ -620,6 +641,33 @@ export async function getProjectDetailData(
     },
   );
 
+  const memberLookup = new Map(
+    orgMembers.map((m) => [
+      m.id,
+      {
+        userId: m.id,
+        fullName: m.name,
+        avatarUrl: m.avatarUrl ?? null,
+        role: m.role ?? null,
+      },
+    ]),
+  );
+
+  const teamCompletion = canViewTeamProgress
+    ? computeProjectTeamCompletion({
+        tasks: enrichedProjectTasks,
+        projectMembers: projectMembers.map((pm) => ({
+          userId: pm.user_id,
+          fullName: pm.full_name,
+          avatarUrl: pm.avatar_url,
+          role: pm.org_role ?? pm.project_role,
+        })),
+        memberLookup,
+        assigneeCompletions,
+        todayIso: getLocalWorkDate(),
+      })
+    : null;
+
   return {
     project: {
       ...project,
@@ -639,6 +687,8 @@ export async function getProjectDetailData(
     ),
     projectMembers,
     projectMembersError,
+    teamCompletion,
+    canViewTeamProgress,
     orgMembers,
     canViewTeam,
     canViewFinancials,

@@ -4,7 +4,8 @@ export type SettingsTab =
   | "invitations"
   | "appearance"
   | "security"
-  | "integrations";
+  | "integrations"
+  | "application";
 
 export type SettingsOptionRow = {
   id: string;

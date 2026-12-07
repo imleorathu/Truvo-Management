@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#FA3002" />
+    <title>Offline · TRUVO Agency OS</title>
+    <style>
+      :root { color-scheme: dark; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #080808;
+        color: #f4f4f2;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        padding: 24px;
+      }
+      .card {
+        max-width: 420px;
+        width: 100%;
+        border: 1px solid rgba(244, 244, 242, 0.14);
+        border-radius: 16px;
+        padding: 32px;
+        background: #111111;
+        text-align: center;
+      }
+      .logo {
+        width: 52px;
+        height: 52px;
+        margin: 0 auto 16px;
+        border-radius: 12px;
+      }
+      h1 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+      p { font-size: 14px; line-height: 1.5; color: rgba(244, 244, 242, 0.72); margin: 0 0 24px; }
+      button {
+        background: #FA3002;
+        color: #080808;
+        border: 0;
+        border-radius: 10px;
+        padding: 10px 18px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover { opacity: 0.92; }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <img class="logo" src="/icons/icon-192x192.png" alt="TRUVO" />
+      <h1>You are currently offline</h1>
+      <p>
+        TRUVO Agency OS requires an active internet connection to sync your
+        live projects, tasks, and workspace data securely.
+      </p>
+      <button type="button" onclick="window.location.reload()">
+        Retry connection
+      </button>
+    </main>
+    <script>
+      window.addEventListener("online", function () {
+        window.location.reload();
+      });
+    </script>
+  </body>
+</html>
