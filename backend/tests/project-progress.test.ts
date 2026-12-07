@@ -136,4 +136,40 @@ describe("computeProjectTeamCompletion", () => {
       expect(res.assignmentCompletionPct).toBe(expectedPct);
     }
   });
+
+  it("NEVER marks all 5 assignees as completed when only 1 completed — even if shared task.status is completed", () => {
+    const fiveMembers = [
+      { userId: "m1", fullName: "Ashokumar", avatarUrl: null, role: "member" },
+      { userId: "m2", fullName: "Person B", avatarUrl: null, role: "member" },
+      { userId: "m3", fullName: "Person C", avatarUrl: null, role: "member" },
+      { userId: "m4", fullName: "Person D", avatarUrl: null, role: "member" },
+      { userId: "m5", fullName: "Person E", avatarUrl: null, role: "member" },
+    ];
+    const fiveLookup = new Map(fiveMembers.map((m) => [m.userId, m]));
+    const res = computeProjectTeamCompletion({
+      tasks: [
+        {
+          id: "t-5",
+          title: "R&D 5-Member",
+          status: "completed", // legacy premature shared completion
+          priority: "high",
+          due_date: null,
+          assignee_id: "m1",
+          assignee_ids: ["m1", "m2", "m3", "m4", "m5"],
+        },
+      ],
+      projectMembers: fiveMembers,
+      memberLookup: fiveLookup,
+      assigneeCompletions: new Map([
+        ["t-5", new Map([["m1", { completedAt: "2026-12-08T00:00:00Z", comment: null }]])],
+      ]),
+      todayIso: "2026-12-08",
+    });
+
+    expect(res.completedAssignments).toBe(1);
+    expect(res.totalAssignments).toBe(5);
+    expect(res.assignmentCompletionPct).toBe(20);
+    expect(res.completedMembers).toBe(1);
+    expect(res.notStartedMembers).toBe(4);
+  });
 });

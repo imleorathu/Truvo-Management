@@ -86,12 +86,12 @@ export function MyWorkView({
   );
 
   const isMyAssignmentCompleted = (t: MyWorkTask) =>
-    t.myAssignmentStatus === "completed" || t.status === "completed";
+    t.myAssignmentStatus === "completed";
 
   const filteredTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
     return tasks.filter((t) => {
-      const done = t.myAssignmentStatus === "completed" || t.status === "completed";
+      const done = t.myAssignmentStatus === "completed";
       if (filter === "active" && done) return false;
       if (filter === "completed" && !done) return false;
       if (
@@ -109,7 +109,7 @@ export function MyWorkView({
   const stats = useMemo(() => {
     const totalTasks = tasks.length;
     const completedTasks = tasks.filter(
-      (t) => t.myAssignmentStatus === "completed" || t.status === "completed",
+      (t) => t.myAssignmentStatus === "completed",
     ).length;
     const activeTasks = totalTasks - completedTasks;
     const totalChecks = tasks.reduce((s, t) => s + t.progress.totalCount, 0);

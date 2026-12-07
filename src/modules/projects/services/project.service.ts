@@ -3,7 +3,10 @@ import { createClient } from "@/services/supabase/server";
 import { createAdminClient } from "@/services/supabase/admin";
 import { hasPermission } from "@/lib/rbac/permissions";
 import { getLocalWorkDate } from "@/utils";
-import { loadAssigneeCompletionMap } from "@/modules/my-work/services/assignment-completion";
+import {
+  loadAssigneeCompletionMap,
+  resolveCompletedAssigneeIds,
+} from "@/modules/my-work/services/assignment-completion";
 import { computeProjectTeamCompletion } from "./project-progress";
 import {
   createRequestId,
@@ -633,10 +636,11 @@ export async function getProjectDetailData(
         list.unshift(t.assignee_id);
       }
       const perUserDone = assigneeCompletions.get(t.id);
-      const completedAssigneeIds =
-        t.status === "completed"
-          ? list
-          : list.filter((uid) => Boolean(perUserDone?.has(uid)));
+      const completedAssigneeIds = resolveCompletedAssigneeIds({
+        taskStatus: t.status,
+        assigneeIds: list,
+        perUserDone,
+      });
       return {
         ...t,
         assignee_ids: list,

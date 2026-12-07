@@ -94,6 +94,7 @@ export function computeProjectTeamCompletion({
       const memberStatus = resolveAssigneeStatus({
         taskStatus: t.status,
         userCompletedAt: perUserDone?.get(uid)?.completedAt ?? null,
+        totalAssignees: uidSet.size,
       });
 
       totalAssignments++;

@@ -55,12 +55,14 @@ export async function POST(
       );
     }
 
-    // 2. Prevent duplicate completion for THIS user
+    // 2. Prevent duplicate completion for THIS user ONLY (never block other assignees on multi-assignee tasks)
     const completionMap = await loadAssigneeCompletionMap(ctx.organizationId, [
       taskId,
     ]);
     const taskCompletions = completionMap.get(taskId) ?? new Map();
-    if (task.status === "completed" || taskCompletions.has(ctx.user.id)) {
+    const isSoloCompleted =
+      activeAssigneeIds.size <= 1 && task.status === "completed";
+    if (taskCompletions.has(ctx.user.id) || isSoloCompleted) {
       return NextResponse.json(
         { error: "You have already marked your assignment as completed." },
         { status: 409 },

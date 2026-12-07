@@ -73,22 +73,58 @@ export async function loadAssigneeCompletionMap(
 }
 
 /**
- * Computes normalized per-assignee completion status.
+ * Computes normalized per-assignee completion status strictly from THIS user's
+ * own completion/checklist records.
+ *
+ * CRITICAL RULE:
+ * - For multi-assignee tasks (totalAssignees > 1), NEVER propagate shared
+ *   `tasks.status === "completed"` onto assignees who have not individually completed.
+ * - For single-assignee tasks (totalAssignees <= 1), a completed task status
+ *   also implies that sole assignee completed it.
  */
 export function resolveAssigneeStatus({
   taskStatus,
   userCompletedAt,
   userChecklistCompletedCount,
+  totalAssignees = 2,
 }: {
   taskStatus: string;
   userCompletedAt?: string | null;
   userChecklistCompletedCount?: number;
+  totalAssignees?: number;
 }): "pending" | "in_progress" | "completed" {
-  if (taskStatus === "completed" || Boolean(userCompletedAt)) {
+  if (Boolean(userCompletedAt)) {
     return "completed";
   }
-  if ((userChecklistCompletedCount ?? 0) > 0 || taskStatus === "in_progress") {
+  if (totalAssignees <= 1 && taskStatus === "completed") {
+    return "completed";
+  }
+  if ((userChecklistCompletedCount ?? 0) > 0) {
     return "in_progress";
   }
   return "pending";
+}
+
+/**
+ * Returns the exact list of user IDs who have individually completed a task.
+ * Never propagates shared `taskStatus === "completed"` to all members on
+ * multi-assignee tasks.
+ */
+export function resolveCompletedAssigneeIds({
+  taskStatus,
+  assigneeIds,
+  perUserDone,
+}: {
+  taskStatus: string;
+  assigneeIds: string[];
+  perUserDone?: Map<string, AssigneeCompletionRecord>;
+}): string[] {
+  if (assigneeIds.length === 0) return [];
+  const explicitlyCompleted = assigneeIds.filter((uid) =>
+    Boolean(perUserDone?.has(uid)),
+  );
+  if (assigneeIds.length === 1 && taskStatus === "completed") {
+    return assigneeIds;
+  }
+  return explicitlyCompleted;
 }

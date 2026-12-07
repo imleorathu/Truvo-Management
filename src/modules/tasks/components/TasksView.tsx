@@ -691,28 +691,44 @@ export function TasksView({
                 const doneSet = new Set(
                   selectedTask.completed_assignee_ids ?? [],
                 );
-                const doneCount =
-                  selectedTask.status === "completed"
-                    ? assignees.length
-                    : assignees.filter((a) => doneSet.has(a.id)).length;
+                const doneCount = assignees.filter((a) =>
+                  doneSet.has(a.id),
+                ).length;
+                const pct =
+                  assignees.length > 0
+                    ? Math.round((doneCount / assignees.length) * 100)
+                    : 0;
                 return (
                   <>
                     <div className="mb-2 flex items-center justify-between gap-2 text-[12px] font-medium text-muted">
                       <span>Assigned Members ({assignees.length})</span>
                       {assignees.length > 0 && (
                         <span className="rounded-full bg-brand/10 px-2 py-0.5 font-mono text-[10px] text-brand">
-                          {doneCount} / {assignees.length} completed
+                          Completed: {doneCount} / {assignees.length} ({pct}%)
                         </span>
                       )}
                     </div>
+                    {assignees.length > 0 && (
+                      <div
+                        className="mb-2.5 h-1.5 w-full overflow-hidden rounded-full bg-line/70 dark:bg-surface-muted"
+                        role="progressbar"
+                        aria-valuenow={pct}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label="Assigned members completion"
+                      >
+                        <div
+                          className="h-full rounded-full bg-brand transition-all duration-500 ease-in-out"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    )}
                     {assignees.length === 0 ? (
                       <span className="text-[12px] text-muted">Unassigned</span>
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
                         {assignees.map((member) => {
-                          const isDone =
-                            selectedTask.status === "completed" ||
-                            doneSet.has(member.id);
+                          const isDone = doneSet.has(member.id);
                           return (
                             <span
                               key={member.id}
@@ -729,16 +745,10 @@ export function TasksView({
                                 className={
                                   isDone
                                     ? "rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300"
-                                    : selectedTask.status === "in_progress"
-                                      ? "rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300"
-                                      : "rounded-full bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-muted"
+                                    : "rounded-full bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-muted"
                                 }
                               >
-                                {isDone
-                                  ? "Completed"
-                                  : selectedTask.status === "in_progress"
-                                    ? "In Progress"
-                                    : "Not Started"}
+                                {isDone ? "Completed" : "Not Started"}
                               </span>
                             </span>
                           );

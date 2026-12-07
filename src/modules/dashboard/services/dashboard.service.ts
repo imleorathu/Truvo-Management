@@ -6,7 +6,10 @@ import { createAdminClient } from "@/services/supabase/admin";
 import { hasPermission } from "@/lib/rbac/permissions";
 import { getLocalWorkDate } from "@/utils";
 import { withReadRetry } from "@/utils/reliability";
-import { loadAssigneeCompletionMap } from "@/modules/my-work/services/assignment-completion";
+import {
+  loadAssigneeCompletionMap,
+  resolveCompletedAssigneeIds,
+} from "@/modules/my-work/services/assignment-completion";
 import type { WorkspaceContext } from "@/types";
 import type {
   DashboardActivityRow,
@@ -386,12 +389,12 @@ export async function getDashboardData(
     if (t.assignee_id) set.add(t.assignee_id);
     const assigneeIds = Array.from(set);
     const perUserDone = completionMap.get(t.id);
-    const completedAssigneeIds =
-      t.status === "completed"
-        ? assigneeIds
-        : assigneeIds.filter((uid) => Boolean(perUserDone?.has(uid)));
-    const myAssignmentCompleted =
-      t.status === "completed" || Boolean(perUserDone?.has(ctx.user.id));
+    const completedAssigneeIds = resolveCompletedAssigneeIds({
+      taskStatus: t.status,
+      assigneeIds,
+      perUserDone,
+    });
+    const myAssignmentCompleted = completedAssigneeIds.includes(ctx.user.id);
     return {
       ...t,
       assignee_ids: assigneeIds,

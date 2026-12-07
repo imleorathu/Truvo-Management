@@ -225,6 +225,7 @@ export async function getMyWorkTasks(
     if (t.assignee_id) collabSet.add(String(t.assignee_id));
     const perUserDone = assigneeCompletionMap.get(taskId);
 
+    const totalAssignees = Math.max(1, collabSet.size);
     const assignees = Array.from(collabSet).map((uid) => {
       const doneRec = perUserDone?.get(uid);
       const status = resolveAssigneeStatus({
@@ -232,6 +233,7 @@ export async function getMyWorkTasks(
         userCompletedAt: doneRec?.completedAt ?? null,
         userChecklistCompletedCount:
           uid === ctx.user.id ? progress.completedCount : 0,
+        totalAssignees,
       });
       return {
         id: uid,
@@ -240,7 +242,7 @@ export async function getMyWorkTasks(
         status,
         completedAt:
           doneRec?.completedAt ??
-          (taskStatus === "completed" && t.completed_at
+          (totalAssignees <= 1 && taskStatus === "completed" && t.completed_at
             ? String(t.completed_at)
             : null),
       };
@@ -257,11 +259,12 @@ export async function getMyWorkTasks(
         taskStatus,
         userCompletedAt: perUserDone?.get(ctx.user.id)?.completedAt ?? null,
         userChecklistCompletedCount: progress.completedCount,
+        totalAssignees: totalAssigneesCount,
       });
     const myCompletedAt =
       myEntry?.completedAt ??
       perUserDone?.get(ctx.user.id)?.completedAt ??
-      (taskStatus === "completed" && t.completed_at
+      (totalAssigneesCount <= 1 && taskStatus === "completed" && t.completed_at
         ? String(t.completed_at)
         : null);
 
