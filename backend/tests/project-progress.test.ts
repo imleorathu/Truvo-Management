@@ -86,4 +86,54 @@ describe("computeProjectTeamCompletion", () => {
     expect(personA?.status).toBe("completed");
     expect(personD?.status).toBe("unassigned");
   });
+
+  it("computes exact assignmentCompletionPct for 0/2, 1/2, 2/2, 1/4, 2/4, 3/4, 4/4, and 0/0", () => {
+    const cases: Array<[number, number, number]> = [
+      [0, 0, 0],
+      [0, 2, 0],
+      [1, 2, 50],
+      [2, 2, 100],
+      [1, 4, 25],
+      [2, 4, 50],
+      [3, 4, 75],
+      [4, 4, 100],
+    ];
+    for (const [done, total, expectedPct] of cases) {
+      const assignees = Array.from({ length: total }, (_, i) => `u${i + 1}`);
+      const tasks =
+        total === 0
+          ? []
+          : [
+              {
+                id: "t-shared",
+                title: "Shared",
+                status: done === total ? "completed" : "in_progress",
+                priority: "medium",
+                due_date: null,
+                assignee_id: assignees[0],
+                assignee_ids: assignees,
+              },
+            ];
+      const completions = new Map([
+        [
+          "t-shared",
+          new Map(
+            assignees
+              .slice(0, done)
+              .map((uid) => [uid, { completedAt: "2026-12-08T00:00:00Z", comment: null }]),
+          ),
+        ],
+      ]);
+      const res = computeProjectTeamCompletion({
+        tasks,
+        projectMembers: members,
+        memberLookup: lookup,
+        assigneeCompletions: completions,
+        todayIso: "2026-12-08",
+      });
+      expect(res.completedAssignments).toBe(done);
+      expect(res.totalAssignments).toBe(total);
+      expect(res.assignmentCompletionPct).toBe(expectedPct);
+    }
+  });
 });

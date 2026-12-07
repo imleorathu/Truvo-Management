@@ -94,51 +94,121 @@ export function ProjectTeamCompletionCard({
         </div>
       </div>
 
-      {/* Separate Progress Bars: Team Completion vs Task Completion */}
-      <div className="grid gap-4 border-b border-line p-5 md:grid-cols-2">
-        <div>
-          <div className="flex items-center justify-between text-[12px]">
-            <span className="font-medium text-ink">
-              Team Completion: {overview.completedMembers} /{" "}
-              {overview.membersWithWork} members
-            </span>
-            <span className="font-mono font-medium text-brand">
-              {overview.memberCompletionPct}%
-            </span>
-          </div>
-          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-surface-muted">
-            <div
-              className="h-full rounded-full bg-brand transition-all duration-300"
-              style={{ width: `${overview.memberCompletionPct}%` }}
-            />
-          </div>
-          <div className="mt-1.5 text-[11px] text-muted">
-            Individual assignments completed: {overview.completedAssignments} /{" "}
-            {overview.totalAssignments} ({overview.assignmentCompletionPct}%)
-          </div>
-        </div>
+      {/* Separate Progress Bars: Team Completion, Individual Assignments & Task Completion */}
+      {(() => {
+        const teamPct =
+          overview.membersWithWork > 0
+            ? Math.min(100, Math.max(0, overview.memberCompletionPct))
+            : 0;
+        const assignmentPct =
+          overview.totalAssignments > 0
+            ? Math.min(
+                100,
+                Math.max(
+                  0,
+                  Math.round(
+                    (overview.completedAssignments / overview.totalAssignments) *
+                      100,
+                  ),
+                ),
+              )
+            : 0;
+        const taskPct =
+          overview.totalTasks > 0
+            ? Math.min(100, Math.max(0, overview.taskCompletionPct))
+            : 0;
 
-        <div>
-          <div className="flex items-center justify-between text-[12px]">
-            <span className="font-medium text-ink">
-              Tasks Completed: {overview.completedTasks} / {overview.totalTasks}
-            </span>
-            <span className="font-mono font-medium text-ink">
-              {overview.taskCompletionPct}%
-            </span>
+        return (
+          <div className="grid gap-4 border-b border-line p-5 md:grid-cols-3">
+            <div>
+              <div className="flex items-center justify-between gap-2 text-[12px]">
+                <span className="font-medium text-ink">
+                  Team Completion: {overview.completedMembers} /{" "}
+                  {overview.membersWithWork} members
+                </span>
+                <span className="font-mono font-medium text-brand">
+                  {teamPct}%
+                </span>
+              </div>
+              <div
+                className="mt-2 h-2 w-full overflow-hidden rounded-full bg-line/70 dark:bg-surface-muted"
+                role="progressbar"
+                aria-valuenow={teamPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Team completion"
+              >
+                <div
+                  className="h-full rounded-full bg-brand transition-all duration-500 ease-in-out"
+                  style={{ width: `${teamPct}%` }}
+                />
+              </div>
+              <div className="mt-1.5 text-[11px] text-muted">
+                Members who completed all assigned tasks
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2 text-[12px]">
+                <span className="font-medium text-ink">
+                  Individual assignments completed:{" "}
+                  {overview.completedAssignments} / {overview.totalAssignments}
+                </span>
+                <span className="font-mono font-medium text-brand">
+                  {overview.totalAssignments > 0 ? `${assignmentPct}%` : "0%"}
+                </span>
+              </div>
+              <div
+                className="mt-2 h-2 w-full overflow-hidden rounded-full bg-line/70 dark:bg-surface-muted"
+                role="progressbar"
+                aria-valuenow={assignmentPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Individual assignment completion"
+              >
+                <div
+                  className="h-full rounded-full bg-brand transition-all duration-500 ease-in-out"
+                  style={{ width: `${assignmentPct}%` }}
+                />
+              </div>
+              <div className="mt-1.5 text-[11px] text-muted">
+                {overview.totalAssignments > 0
+                  ? `${overview.completedAssignments} / ${overview.totalAssignments} (${assignmentPct}%) across assigned members`
+                  : "No active task assignments yet"}
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2 text-[12px]">
+                <span className="font-medium text-ink">
+                  Tasks Completed: {overview.completedTasks} /{" "}
+                  {overview.totalTasks}
+                </span>
+                <span className="font-mono font-medium text-ink">
+                  {taskPct}%
+                </span>
+              </div>
+              <div
+                className="mt-2 h-2 w-full overflow-hidden rounded-full bg-line/70 dark:bg-surface-muted"
+                role="progressbar"
+                aria-valuenow={taskPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Tasks completed"
+              >
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all duration-500 ease-in-out"
+                  style={{ width: `${taskPct}%` }}
+                />
+              </div>
+              <div className="mt-1.5 text-[11px] text-muted">
+                In progress: {overview.inProgressTasks} · Pending:{" "}
+                {overview.pendingTasks}
+              </div>
+            </div>
           </div>
-          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-surface-muted">
-            <div
-              className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-              style={{ width: `${overview.taskCompletionPct}%` }}
-            />
-          </div>
-          <div className="mt-1.5 text-[11px] text-muted">
-            In progress: {overview.inProgressTasks} · Pending:{" "}
-            {overview.pendingTasks}
-          </div>
-        </div>
-      </div>
+        );
+      })()}
 
       {/* Individual Member Progress Breakdown */}
       {showMembersList && (
@@ -199,10 +269,17 @@ export function ProjectTeamCompletionCard({
                     </div>
 
                     <div className="flex items-center gap-3 sm:w-48">
-                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-muted">
+                      <div
+                        className="h-2 flex-1 overflow-hidden rounded-full bg-line/70 dark:bg-surface-muted"
+                        role="progressbar"
+                        aria-valuenow={m.completionPct}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label={`${m.fullName} assignment completion`}
+                      >
                         <div
                           className={cn(
-                            "h-full rounded-full transition-all",
+                            "h-full rounded-full transition-all duration-500 ease-in-out",
                             m.status === "completed"
                               ? "bg-emerald-500"
                               : "bg-brand",
