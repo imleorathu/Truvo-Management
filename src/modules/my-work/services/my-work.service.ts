@@ -2,6 +2,7 @@ import { createClient } from "@/services/supabase/server";
 import { createAdminClient } from "@/services/supabase/admin";
 import {
   loadAssigneeCompletionMap,
+  loadAssigneeInProgressMap,
   resolveAssigneeStatus,
 } from "./assignment-completion";
 import type { WorkspaceContext } from "@/types";
@@ -117,6 +118,7 @@ export async function getMyWorkTasks(
     commentsRes,
     allTaskAssigneesRes,
     assigneeCompletionMap,
+    assigneeInProgressMap,
   ] = await Promise.all([
     supabase
       .from("task_checklists")
@@ -148,6 +150,7 @@ export async function getMyWorkTasks(
       .eq("organization_id", ctx.organizationId)
       .in("task_id", taskIds),
     loadAssigneeCompletionMap(ctx.organizationId, taskIds),
+    loadAssigneeInProgressMap(ctx.organizationId, taskIds),
   ]);
 
   const assigneesByTask = new Map<string, Set<string>>();
@@ -226,13 +229,18 @@ export async function getMyWorkTasks(
     const perUserDone = assigneeCompletionMap.get(taskId);
 
     const totalAssignees = Math.max(1, collabSet.size);
+    const inProgUsers = assigneeInProgressMap.get(taskId);
     const assignees = Array.from(collabSet).map((uid) => {
       const doneRec = perUserDone?.get(uid);
       const status = resolveAssigneeStatus({
         taskStatus,
         userCompletedAt: doneRec?.completedAt ?? null,
         userChecklistCompletedCount:
-          uid === ctx.user.id ? progress.completedCount : 0,
+          uid === ctx.user.id
+            ? progress.completedCount
+            : inProgUsers?.has(uid)
+              ? 1
+              : 0,
         totalAssignees,
       });
       return {

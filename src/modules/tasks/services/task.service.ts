@@ -3,6 +3,7 @@ import { createClient } from "@/services/supabase/server";
 import { createAdminClient } from "@/services/supabase/admin";
 import {
   loadAssigneeCompletionMap,
+  loadAssigneeInProgressMap,
   resolveCompletedAssigneeIds,
 } from "@/modules/my-work/services/assignment-completion";
 import type { WorkspaceContext } from "@/types";
@@ -167,10 +168,10 @@ export async function getTasksPageData(
     assigneesByTask.set(tid, set);
   }
 
-  const completionMap = await loadAssigneeCompletionMap(
-    ctx.organizationId,
-    authorizedTaskIds,
-  );
+  const [completionMap, inProgMap] = await Promise.all([
+    loadAssigneeCompletionMap(ctx.organizationId, authorizedTaskIds),
+    loadAssigneeInProgressMap(ctx.organizationId, authorizedTaskIds),
+  ]);
 
   const tasksWithAssignees = rawTasks.map((t) => {
     const set = new Set<string>(assigneesByTask.get(t.id) ?? []);
@@ -182,10 +183,16 @@ export async function getTasksPageData(
       assigneeIds,
       perUserDone,
     });
+    const doneSet = new Set(completedAssigneeIds);
+    const inProgSet = inProgMap.get(t.id);
+    const inProgressAssigneeIds = assigneeIds.filter(
+      (uid) => !doneSet.has(uid) && Boolean(inProgSet?.has(uid)),
+    );
     return {
       ...t,
       assignee_ids: assigneeIds,
       completed_assignee_ids: completedAssigneeIds,
+      in_progress_assignee_ids: inProgressAssigneeIds,
     };
   });
 

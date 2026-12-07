@@ -73,6 +73,38 @@ export async function loadAssigneeCompletionMap(
 }
 
 /**
+ * Loads per-assignee checklist progress (users who have started >= 1 checklist item)
+ * for a batch of authorized taskIds in ONE query.
+ */
+export async function loadAssigneeInProgressMap(
+  organizationId: string,
+  taskIds: string[],
+): Promise<Map<string, Set<string>>> {
+  const result = new Map<string, Set<string>>();
+  if (taskIds.length === 0) return result;
+
+  const client = createAdminClient() ?? (await createClient());
+  const { data } = await client
+    .from("task_checklist_completions")
+    .select("task_id, assigned_user_id")
+    .eq("organization_id", organizationId)
+    .eq("is_completed", true)
+    .in("task_id", taskIds)
+    .limit(5000);
+
+  for (const row of data ?? []) {
+    const tid = row.task_id ? String(row.task_id) : "";
+    const uid = row.assigned_user_id ? String(row.assigned_user_id) : "";
+    if (!tid || !uid) continue;
+    const set = result.get(tid) ?? new Set<string>();
+    set.add(uid);
+    result.set(tid, set);
+  }
+
+  return result;
+}
+
+/**
  * Computes normalized per-assignee completion status strictly from THIS user's
  * own completion/checklist records.
  *

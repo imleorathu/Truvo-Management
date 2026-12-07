@@ -104,7 +104,7 @@ export async function POST(
 
     await supabase.from("activity_logs").insert({
       organization_id: ctx.organizationId,
-      user_id: ctx.user.id,
+      actor_id: ctx.user.id,
       action:
         action === "completed"
           ? "checklist.item_completed"

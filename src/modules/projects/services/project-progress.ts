@@ -32,12 +32,14 @@ export function computeProjectTeamCompletion({
   projectMembers,
   memberLookup,
   assigneeCompletions,
+  assigneeInProgress,
   todayIso,
 }: {
   tasks: TaskLike[];
   projectMembers: MemberLike[];
   memberLookup: Map<string, MemberLike>;
   assigneeCompletions: Map<string, Map<string, AssigneeCompletionRecord>>;
+  assigneeInProgress?: Map<string, Set<string>>;
   todayIso: string;
 }): ProjectTeamCompletionOverview {
   // Exclude cancelled tasks from progress denominators
@@ -81,6 +83,7 @@ export function computeProjectTeamCompletion({
     const uidSet = new Set<string>(t.assignee_ids ?? []);
     if (t.assignee_id) uidSet.add(t.assignee_id);
     const perUserDone = assigneeCompletions.get(t.id);
+    const inProgUsers = assigneeInProgress?.get(t.id);
 
     for (const uid of uidSet) {
       if (!memberSet.has(uid)) {
@@ -94,6 +97,7 @@ export function computeProjectTeamCompletion({
       const memberStatus = resolveAssigneeStatus({
         taskStatus: t.status,
         userCompletedAt: perUserDone?.get(uid)?.completedAt ?? null,
+        userChecklistCompletedCount: inProgUsers?.has(uid) ? 1 : 0,
         totalAssignees: uidSet.size,
       });
 

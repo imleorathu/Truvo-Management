@@ -729,6 +729,11 @@ export function TasksView({
                       <div className="flex flex-wrap gap-1.5">
                         {assignees.map((member) => {
                           const isDone = doneSet.has(member.id);
+                          const isInProg =
+                            !isDone &&
+                            (
+                              selectedTask.in_progress_assignee_ids ?? []
+                            ).includes(member.id);
                           return (
                             <span
                               key={member.id}
@@ -745,10 +750,16 @@ export function TasksView({
                                 className={
                                   isDone
                                     ? "rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300"
-                                    : "rounded-full bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-muted"
+                                    : isInProg
+                                      ? "rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300"
+                                      : "rounded-full bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-muted"
                                 }
                               >
-                                {isDone ? "Completed" : "Not Started"}
+                                {isDone
+                                  ? "Completed"
+                                  : isInProg
+                                    ? "In Progress"
+                                    : "Not Started"}
                               </span>
                             </span>
                           );

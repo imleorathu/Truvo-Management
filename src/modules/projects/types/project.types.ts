@@ -106,6 +106,7 @@ export type ProjectDetailData = {
     assignee_id?: string | null;
     assignee_ids?: string[];
     completed_assignee_ids?: string[];
+    in_progress_assignee_ids?: string[];
   }[];
   milestones: {
     id: string;

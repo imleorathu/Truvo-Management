@@ -5,6 +5,7 @@ import { hasPermission } from "@/lib/rbac/permissions";
 import { getLocalWorkDate } from "@/utils";
 import {
   loadAssigneeCompletionMap,
+  loadAssigneeInProgressMap,
   resolveCompletedAssigneeIds,
 } from "@/modules/my-work/services/assignment-completion";
 import { computeProjectTeamCompletion } from "./project-progress";
@@ -608,9 +609,10 @@ export async function getProjectDetailData(
     string,
     Map<string, { completedAt: string; comment: string | null }>
   >();
+  let assigneeInProgress = new Map<string, Set<string>>();
 
   if (projectTaskIds.length > 0) {
-    const [taskAssignRes, compMap] = await Promise.all([
+    const [taskAssignRes, compMap, inProgMap] = await Promise.all([
       (createAdminClient() ?? supabase)
         .from("task_assignments")
         .select("task_id, assigned_user_id")
@@ -618,8 +620,10 @@ export async function getProjectDetailData(
         .in("task_id", projectTaskIds)
         .limit(1000),
       loadAssigneeCompletionMap(ctx.organizationId, projectTaskIds),
+      loadAssigneeInProgressMap(ctx.organizationId, projectTaskIds),
     ]);
     assigneeCompletions = compMap;
+    assigneeInProgress = inProgMap;
     for (const row of taskAssignRes.data ?? []) {
       const tid = String(row.task_id);
       const uid = String(row.assigned_user_id);
@@ -641,10 +645,16 @@ export async function getProjectDetailData(
         assigneeIds: list,
         perUserDone,
       });
+      const completedSet = new Set(completedAssigneeIds);
+      const inProgSet = assigneeInProgress.get(t.id);
+      const inProgressAssigneeIds = list.filter(
+        (uid) => !completedSet.has(uid) && Boolean(inProgSet?.has(uid)),
+      );
       return {
         ...t,
         assignee_ids: list,
         completed_assignee_ids: completedAssigneeIds,
+        in_progress_assignee_ids: inProgressAssigneeIds,
       };
     },
   );
@@ -672,6 +682,7 @@ export async function getProjectDetailData(
         })),
         memberLookup,
         assigneeCompletions,
+        assigneeInProgress,
         todayIso: getLocalWorkDate(),
       })
     : null;
