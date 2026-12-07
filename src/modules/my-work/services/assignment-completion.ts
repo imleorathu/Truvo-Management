@@ -19,17 +19,41 @@ export async function loadAssigneeCompletionMap(
   if (taskIds.length === 0) return result;
 
   const client = createAdminClient() ?? (await createClient());
-  const { data } = await client
-    .from("activity_logs")
-    .select("entity_id, actor_id, metadata, created_at")
-    .eq("organization_id", organizationId)
-    .eq("entity_type", "tasks")
-    .eq("action", "task.assignee_completed")
-    .in("entity_id", taskIds)
-    .order("created_at", { ascending: true })
-    .limit(5000);
+  const [{ data: logRows }, { data: taskRows }] = await Promise.all([
+    client
+      .from("activity_logs")
+      .select("entity_id, actor_id, metadata, created_at")
+      .eq("organization_id", organizationId)
+      .eq("entity_type", "tasks")
+      .eq("action", "task.assignee_completed")
+      .in("entity_id", taskIds)
+      .order("created_at", { ascending: true })
+      .limit(5000),
+    client
+      .from("tasks")
+      .select("id, completed_by, completed_at")
+      .eq("organization_id", organizationId)
+      .in("id", taskIds)
+      .not("completed_by", "is", null),
+  ]);
 
-  for (const row of data ?? []) {
+  // Include legacy task-level completed_by records so pre-migration completions
+  // are never lost when a shared task stays in_progress for remaining assignees.
+  for (const t of taskRows ?? []) {
+    const tid = t.id ? String(t.id) : "";
+    const uid = t.completed_by ? String(t.completed_by) : "";
+    if (!tid || !uid) continue;
+    const byUser = result.get(tid) ?? new Map<string, AssigneeCompletionRecord>();
+    if (!byUser.has(uid)) {
+      byUser.set(uid, {
+        completedAt: t.completed_at ? String(t.completed_at) : new Date().toISOString(),
+        comment: null,
+      });
+    }
+    result.set(tid, byUser);
+  }
+
+  for (const row of logRows ?? []) {
     const tid = row.entity_id ? String(row.entity_id) : "";
     const uid = row.actor_id ? String(row.actor_id) : "";
     if (!tid || !uid) continue;

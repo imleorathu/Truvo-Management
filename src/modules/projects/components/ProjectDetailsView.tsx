@@ -426,31 +426,94 @@ export function ProjectDetailsView({
                     };
                   },
                 );
+                const completedSet = new Set(t.completed_assignee_ids ?? []);
+                const totalCount = taskAssignees.length;
+                const doneCount =
+                  t.status === "completed"
+                    ? totalCount
+                    : taskAssignees.filter((a) => completedSet.has(a.id)).length;
+                const pct =
+                  totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+
                 return (
                   <div
                     key={t.id}
-                    className="flex flex-col gap-2 px-5 py-3.5 text-[13px] sm:flex-row sm:items-center sm:justify-between"
+                    className="space-y-2.5 px-5 py-3.5 text-[13px]"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="font-medium text-ink">{t.title}</div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
-                        <span>
-                          Due {t.due_date ? formatDateInTz(t.due_date) : "TBD"} · Est.{" "}
-                          {t.estimated_hours ?? 0}h
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <TaskAssigneesGroup
-                          assignees={taskAssignees}
-                          size="xs"
-                          maxVisible={4}
-                          showNames="compact"
-                        />
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-ink">{t.title}</span>
+                          {totalCount > 0 && (
+                            <span className="rounded-full bg-brand/10 px-2 py-0.5 font-mono text-[10px] font-medium text-brand">
+                              {doneCount} / {totalCount} completed ({pct}%)
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
+                          <span>
+                            Due {t.due_date ? formatDateInTz(t.due_date) : "TBD"} · Est.{" "}
+                            {t.estimated_hours ?? 0}h
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <TaskAssigneesGroup
+                            assignees={taskAssignees}
+                            size="xs"
+                            maxVisible={4}
+                            showNames="compact"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <StatusPill value={t.priority} />
+                        <StatusPill value={t.status} />
                       </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <StatusPill value={t.priority} />
-                      <StatusPill value={t.status} />
-                    </div>
+
+                    {totalCount > 0 && (
+                      <div className="space-y-1.5">
+                        <div
+                          className="h-1.5 w-full overflow-hidden rounded-full bg-line/70 dark:bg-surface-muted"
+                          role="progressbar"
+                          aria-valuenow={pct}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-label={`${t.title} assignment completion`}
+                        >
+                          <div
+                            className="h-full rounded-full bg-brand transition-all duration-500 ease-in-out"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {taskAssignees.map((member) => {
+                            const isDone =
+                              t.status === "completed" ||
+                              completedSet.has(member.id);
+                            return (
+                              <span
+                                key={member.id}
+                                className={cn(
+                                  "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium",
+                                  isDone
+                                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                    : t.status === "in_progress"
+                                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                      : "bg-surface-muted text-muted",
+                                )}
+                              >
+                                {member.name} —{" "}
+                                {isDone
+                                  ? "Completed"
+                                  : t.status === "in_progress"
+                                    ? "In Progress"
+                                    : "Not Started"}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })

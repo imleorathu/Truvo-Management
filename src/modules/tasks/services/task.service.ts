@@ -1,6 +1,7 @@
 import { readOrganizationRows } from "@/services/supabase/organization-read";
 import { createClient } from "@/services/supabase/server";
 import { createAdminClient } from "@/services/supabase/admin";
+import { loadAssigneeCompletionMap } from "@/modules/my-work/services/assignment-completion";
 import type { WorkspaceContext } from "@/types";
 import type {
   TaskChecklistCommentItem,
@@ -163,12 +164,24 @@ export async function getTasksPageData(
     assigneesByTask.set(tid, set);
   }
 
+  const completionMap = await loadAssigneeCompletionMap(
+    ctx.organizationId,
+    authorizedTaskIds,
+  );
+
   const tasksWithAssignees = rawTasks.map((t) => {
     const set = new Set<string>(assigneesByTask.get(t.id) ?? []);
     if (t.assignee_id) set.add(t.assignee_id);
+    const assigneeIds = Array.from(set);
+    const perUserDone = completionMap.get(t.id);
+    const completedAssigneeIds =
+      t.status === "completed"
+        ? assigneeIds
+        : assigneeIds.filter((uid) => Boolean(perUserDone?.has(uid)));
     return {
       ...t,
-      assignee_ids: Array.from(set),
+      assignee_ids: assigneeIds,
+      completed_assignee_ids: completedAssigneeIds,
     };
   });
 

@@ -6,6 +6,7 @@ import { createAdminClient } from "@/services/supabase/admin";
 import { hasPermission } from "@/lib/rbac/permissions";
 import { getLocalWorkDate } from "@/utils";
 import { withReadRetry } from "@/utils/reliability";
+import { loadAssigneeCompletionMap } from "@/modules/my-work/services/assignment-completion";
 import type { WorkspaceContext } from "@/types";
 import type {
   DashboardActivityRow,
@@ -373,12 +374,30 @@ export async function getDashboardData(
     assigneesByTask.set(tid, set);
   }
 
+  const completionMap = await loadAssigneeCompletionMap(
+    ctx.organizationId,
+    authorizedTaskIds,
+  );
+
   const rawTasks: DashboardTaskRow[] = (
     (tasksRes.data ?? []) as DashboardTaskRow[]
   ).map((t) => {
     const set = new Set<string>(assigneesByTask.get(t.id) ?? []);
     if (t.assignee_id) set.add(t.assignee_id);
-    return { ...t, assignee_ids: Array.from(set) };
+    const assigneeIds = Array.from(set);
+    const perUserDone = completionMap.get(t.id);
+    const completedAssigneeIds =
+      t.status === "completed"
+        ? assigneeIds
+        : assigneeIds.filter((uid) => Boolean(perUserDone?.has(uid)));
+    const myAssignmentCompleted =
+      t.status === "completed" || Boolean(perUserDone?.has(ctx.user.id));
+    return {
+      ...t,
+      assignee_ids: assigneeIds,
+      completed_assignee_ids: completedAssigneeIds,
+      my_assignment_completed: myAssignmentCompleted,
+    };
   });
 
   const isAssignedToMe = (t: DashboardTaskRow) =>

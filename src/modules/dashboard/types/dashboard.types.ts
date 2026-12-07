@@ -51,6 +51,8 @@ export type DashboardTaskRow = {
   priority: string;
   assignee_id: string | null;
   assignee_ids?: string[];
+  completed_assignee_ids?: string[];
+  my_assignment_completed?: boolean;
   reviewer_id: string | null;
   due_date: string | null;
   estimated_hours: number | null;

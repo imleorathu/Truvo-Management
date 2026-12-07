@@ -11,6 +11,7 @@ export type TaskRecord = {
   priority: string;
   assignee_id: string | null;
   assignee_ids?: string[];
+  completed_assignee_ids?: string[];
   reviewer_id: string | null;
   start_date: string | null;
   due_date: string | null;

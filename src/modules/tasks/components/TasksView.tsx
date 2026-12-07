@@ -686,14 +686,68 @@ export function TasksView({
             )}
 
             <div className="mt-4 rounded-[10px] border border-line bg-surface-muted/40 p-3.5">
-              <div className="mb-2 text-[12px] font-medium text-muted">
-                Assigned Members ({getTaskAssignees(selectedTask).length})
-              </div>
-              <TaskAssigneesGroup
-                assignees={getTaskAssignees(selectedTask)}
-                size="xs"
-                showNames="full"
-              />
+              {(() => {
+                const assignees = getTaskAssignees(selectedTask);
+                const doneSet = new Set(
+                  selectedTask.completed_assignee_ids ?? [],
+                );
+                const doneCount =
+                  selectedTask.status === "completed"
+                    ? assignees.length
+                    : assignees.filter((a) => doneSet.has(a.id)).length;
+                return (
+                  <>
+                    <div className="mb-2 flex items-center justify-between gap-2 text-[12px] font-medium text-muted">
+                      <span>Assigned Members ({assignees.length})</span>
+                      {assignees.length > 0 && (
+                        <span className="rounded-full bg-brand/10 px-2 py-0.5 font-mono text-[10px] text-brand">
+                          {doneCount} / {assignees.length} completed
+                        </span>
+                      )}
+                    </div>
+                    {assignees.length === 0 ? (
+                      <span className="text-[12px] text-muted">Unassigned</span>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {assignees.map((member) => {
+                          const isDone =
+                            selectedTask.status === "completed" ||
+                            doneSet.has(member.id);
+                          return (
+                            <span
+                              key={member.id}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface py-0.5 pl-1 pr-2 text-[11px] text-ink"
+                            >
+                              <UserAvatar
+                                userId={member.id}
+                                src={member.avatarUrl}
+                                name={member.name}
+                                size="xs"
+                              />
+                              <span>{member.name}</span>
+                              <span
+                                className={
+                                  isDone
+                                    ? "rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300"
+                                    : selectedTask.status === "in_progress"
+                                      ? "rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300"
+                                      : "rounded-full bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-muted"
+                                }
+                              >
+                                {isDone
+                                  ? "Completed"
+                                  : selectedTask.status === "in_progress"
+                                    ? "In Progress"
+                                    : "Not Started"}
+                              </span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             <div className="mt-6">

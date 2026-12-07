@@ -37,9 +37,11 @@ export function MyWorkSummaryWidget({
     [members],
   );
 
-  const pending = tasks.filter((t) => t.status !== "completed");
+  const isMyDone = (t: DashboardTaskRow) =>
+    Boolean(t.my_assignment_completed) || t.status === "completed";
+  const pending = tasks.filter((t) => !isMyDone(t));
   const overdue = pending.filter((t) => t.due_date && t.due_date < todayIso);
-  const completed = tasks.filter((t) => t.status === "completed");
+  const completed = tasks.filter((t) => isMyDone(t));
 
   return (
     <Card className="overflow-hidden">

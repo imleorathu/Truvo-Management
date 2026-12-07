@@ -614,9 +614,7 @@ export async function getProjectDetailData(
         .eq("organization_id", ctx.organizationId)
         .in("task_id", projectTaskIds)
         .limit(1000),
-      canViewTeamProgress
-        ? loadAssigneeCompletionMap(ctx.organizationId, projectTaskIds)
-        : Promise.resolve(assigneeCompletions),
+      loadAssigneeCompletionMap(ctx.organizationId, projectTaskIds),
     ]);
     assigneeCompletions = compMap;
     for (const row of taskAssignRes.data ?? []) {
@@ -634,9 +632,15 @@ export async function getProjectDetailData(
       if (t.assignee_id && !list.includes(t.assignee_id)) {
         list.unshift(t.assignee_id);
       }
+      const perUserDone = assigneeCompletions.get(t.id);
+      const completedAssigneeIds =
+        t.status === "completed"
+          ? list
+          : list.filter((uid) => Boolean(perUserDone?.has(uid)));
       return {
         ...t,
         assignee_ids: list,
+        completed_assignee_ids: completedAssigneeIds,
       };
     },
   );

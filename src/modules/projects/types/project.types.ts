@@ -105,6 +105,7 @@ export type ProjectDetailData = {
     estimated_hours: number | null;
     assignee_id?: string | null;
     assignee_ids?: string[];
+    completed_assignee_ids?: string[];
   }[];
   milestones: {
     id: string;
