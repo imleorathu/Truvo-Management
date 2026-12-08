@@ -1,9 +1,14 @@
 import { readOrganizationRows } from "@/services/supabase/organization-read";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/services/supabase/admin";
 import { getWorkspaceContext } from "@/lib/workspace";
 import { requirePermission } from "@/lib/rbac";
 import { PageHeading } from "@/components/page-heading";
 import { Card, StatusPill, cn } from "@/components/ui";
+import {
+  loadAssigneeCompletionMap,
+  resolveCompletedAssigneeIds,
+} from "@/modules/my-work/services/assignment-completion";
 
 export default async function WorkloadPage({
   searchParams,
@@ -15,41 +20,81 @@ export default async function WorkloadPage({
   const supabase = await createClient();
   const departmentFilter = (await searchParams).department ?? "";
 
-  const [membersRes, tasksRes, timeRes, departmentsRes] = await Promise.all([
-    readOrganizationRows(
-      ctx,
-      supabase
-        .from("memberships")
-        .select(
-          "user_id, role, department_id, profiles(full_name, job_title, availability_status, weekly_capacity_hours)",
-        )
-        .eq("organization_id", ctx.organizationId),
-    ),
-    readOrganizationRows(
-      ctx,
-      supabase
-        .from("tasks")
-        .select(
-          "id, title, status, priority, assignee_id, estimated_hours, due_date",
-        )
-        .eq("organization_id", ctx.organizationId),
-    ),
-    readOrganizationRows(
-      ctx,
-      supabase
-        .from("time_entries")
-        .select("user_id, duration_minutes")
-        .eq("organization_id", ctx.organizationId),
-    ),
-    readOrganizationRows(
-      ctx,
-      supabase
-        .from("departments")
-        .select("id,name")
+  const [membersRes, tasksRes, taskAssignmentsRes, timeRes, departmentsRes] =
+    await Promise.all([
+      readOrganizationRows(
+        ctx,
+        supabase
+          .from("memberships")
+          .select(
+            "user_id, role, department_id, profiles(full_name, job_title, availability_status, weekly_capacity_hours)",
+          )
+          .eq("organization_id", ctx.organizationId),
+      ),
+      readOrganizationRows(
+        ctx,
+        supabase
+          .from("tasks")
+          .select(
+            "id, title, status, priority, assignee_id, estimated_hours, due_date",
+          )
+          .eq("organization_id", ctx.organizationId),
+      ),
+      (createAdminClient() ?? supabase)
+        .from("task_assignments")
+        .select("task_id, assigned_user_id")
         .eq("organization_id", ctx.organizationId)
-        .order("name"),
-    ),
-  ]);
+        .limit(2000),
+      readOrganizationRows(
+        ctx,
+        supabase
+          .from("time_entries")
+          .select("user_id, duration_minutes")
+          .eq("organization_id", ctx.organizationId),
+      ),
+      readOrganizationRows(
+        ctx,
+        supabase
+          .from("departments")
+          .select("id,name")
+          .eq("organization_id", ctx.organizationId)
+          .order("name"),
+      ),
+    ]);
+
+  const rawTasks = (tasksRes.data ?? []) as Array<{
+    id: string;
+    title: string;
+    status: string;
+    priority: string;
+    assignee_id: string | null;
+    estimated_hours: number | null;
+    due_date: string | null;
+  }>;
+  const assigneesByTask = new Map<string, Set<string>>();
+  for (const row of taskAssignmentsRes.data ?? []) {
+    const tid = String(row.task_id);
+    const set = assigneesByTask.get(tid) ?? new Set<string>();
+    set.add(String(row.assigned_user_id));
+    assigneesByTask.set(tid, set);
+  }
+  const completionMap = await loadAssigneeCompletionMap(
+    ctx.organizationId,
+    rawTasks.map((t) => t.id),
+  );
+  const enrichedTasks = rawTasks
+    .filter((t) => t.status !== "cancelled")
+    .map((t) => {
+      const set = new Set<string>(assigneesByTask.get(t.id) ?? []);
+      if (t.assignee_id) set.add(t.assignee_id);
+      const assigneeIds = Array.from(set);
+      const completedAssigneeIds = resolveCompletedAssigneeIds({
+        taskStatus: t.status,
+        assigneeIds,
+        perUserDone: completionMap.get(t.id),
+      });
+      return { ...t, assigneeIds, completedAssigneeIds };
+    });
 
   type MemberJoin = {
     department_id: string | null;
@@ -72,11 +117,14 @@ export default async function WorkloadPage({
           departmentsRes.data?.some((d) => d.id === m.department_id)),
     )
     .map((m) => {
-      const openTasks = (tasksRes.data ?? []).filter(
-        (t) => t.assignee_id === m.user_id && t.status !== "completed",
+      const memberTasks = enrichedTasks.filter((t) =>
+        t.assigneeIds.includes(m.user_id),
       );
-      const completedTasks = (tasksRes.data ?? []).filter(
-        (t) => t.assignee_id === m.user_id && t.status === "completed",
+      const completedTasks = memberTasks.filter((t) =>
+        t.completedAssigneeIds.includes(m.user_id),
+      );
+      const openTasks = memberTasks.filter(
+        (t) => !t.completedAssigneeIds.includes(m.user_id),
       );
       const estHours = openTasks.reduce(
         (acc, t) => acc + Number(t.estimated_hours ?? 2),

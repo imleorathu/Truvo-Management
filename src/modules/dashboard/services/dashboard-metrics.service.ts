@@ -448,9 +448,22 @@ export function computeDashboardMetrics(
       inIsoRange(t.updated_at || t.created_at, window.prevStartIso, window.prevEndIso)
   );
 
+  const isCompletedForMember = (
+    t: DashboardPayload["tasks"][number],
+    userId: string,
+  ): boolean => {
+    if (Array.isArray(t.completed_assignee_ids)) {
+      return t.completed_assignee_ids.includes(userId);
+    }
+    return t.status === "completed";
+  };
+
   const filteredTasks: Record<TaskMonitorTab, typeof tasks> = {
-    my_tasks: openTasks.filter((t) =>
-      getTaskAssigneeIds(t).includes(data.userId)
+    my_tasks: tasks.filter(
+      (t) =>
+        getTaskAssigneeIds(t).includes(data.userId) &&
+        !isCompletedForMember(t, data.userId) &&
+        t.status !== "cancelled",
     ),
     due_today: dueTodayTasks,
     overdue: overdueTasks,
@@ -462,15 +475,19 @@ export function computeDashboardMetrics(
   };
 
   // ---------------------------------------------------------------------------
-  // 3. Team Workload (Honest capacity check — never invented)
+  // 3. Team Workload (Per-assignee individual completion — never shared task status)
   // ---------------------------------------------------------------------------
   const workload: TeamWorkloadRow[] = members
     .map((m) => {
-      const mTasks = tasks.filter((t) =>
-        getTaskAssigneeIds(t).includes(m.user_id)
+      const mTasks = tasks.filter(
+        (t) =>
+          t.status !== "cancelled" &&
+          getTaskAssigneeIds(t).includes(m.user_id),
       );
-      const assigned = mTasks.filter((t) => t.status !== "completed");
-      const completed = mTasks.filter((t) => t.status === "completed").length;
+      const assigned = mTasks.filter((t) => !isCompletedForMember(t, m.user_id));
+      const completed = mTasks.filter((t) =>
+        isCompletedForMember(t, m.user_id),
+      ).length;
       const overdue = assigned.filter(
         (t) => Boolean(t.due_date) && t.due_date! < todayIso
       ).length;
@@ -501,9 +518,12 @@ export function computeDashboardMetrics(
       };
     })
     .sort((a, b) => {
+      const totalB = b.assignedTasks + b.completedTasks;
+      const totalA = a.assignedTasks + a.completedTasks;
       if (a.isOverloaded !== b.isOverloaded) return a.isOverloaded ? -1 : 1;
       if (b.overdueTasks !== a.overdueTasks) return b.overdueTasks - a.overdueTasks;
-      return b.assignedTasks - a.assignedTasks;
+      if (totalB !== totalA) return totalB - totalA;
+      return a.fullName.localeCompare(b.fullName);
     });
 
   // ---------------------------------------------------------------------------

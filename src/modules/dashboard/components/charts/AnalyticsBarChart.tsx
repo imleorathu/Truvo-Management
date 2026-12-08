@@ -36,8 +36,22 @@ export function AnalyticsBarChart({
   const isVertical = layout === "vertical";
 
   return (
-    <div style={{ width: "100%", height }}>
-      <ResponsiveContainer width="100%" height="100%">
+    <div className="w-full">
+      {series.length > 1 && (
+        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-secondary">
+          {series.map((s) => (
+            <span key={s.key} className="inline-flex items-center gap-1.5">
+              <span
+                className="h-2.5 w-2.5 rounded-sm"
+                style={{ backgroundColor: s.color }}
+              />
+              {s.label}
+            </span>
+          ))}
+        </div>
+      )}
+      <div style={{ width: "100%", height }}>
+        <ResponsiveContainer width="100%" height="100%">
         <BarChart
           data={data}
           layout={layout}
@@ -150,6 +164,7 @@ export function AnalyticsBarChart({
           })}
         </BarChart>
       </ResponsiveContainer>
+      </div>
     </div>
   );
 }

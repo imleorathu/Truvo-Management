@@ -99,12 +99,13 @@ export function AnalyticsChartsSection({
       .filter((s) => s.value > 0);
   }, [payload.projects]);
 
-  // 3. Team Workload Stacked Horizontal Bar from real metrics.workload
+  // 3. Team Workload Stacked Horizontal Bar from real per-assignee metrics.workload
+  // Note: m.assignedTasks is already OPEN (non-completed) assignments, so never subtract completedTasks.
   const workloadData = useMemo(
     () =>
-      metrics.workload.slice(0, 8).map((m) => ({
-        name: m.fullName.split(" ")[0] || m.fullName,
-        open: Math.max(0, m.assignedTasks - m.completedTasks - m.overdueTasks),
+      metrics.workload.slice(0, 10).map((m) => ({
+        name: m.fullName.length > 14 ? `${m.fullName.slice(0, 13)}…` : m.fullName,
+        open: Math.max(0, m.assignedTasks - m.overdueTasks),
         overdue: m.overdueTasks,
         completed: m.completedTasks,
       })),
